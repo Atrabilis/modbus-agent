@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## nightly-20261217-security (2026-12-17)
+
 ### Security
 
 - `github.com/jackc/pgx/v5` v5.9.1 → v5.9.2 (CVE-2026-41889 / GO-2026-5004: SQL injection with dollar-quoted strings in the simple protocol; that mode is not used here).
