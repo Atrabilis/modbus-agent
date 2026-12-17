@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Security
+
+- `github.com/jackc/pgx/v5` v5.9.1 → v5.9.2 (CVE-2026-41889 / GO-2026-5004: SQL injection with dollar-quoted strings in the simple protocol; that mode is not used here).
+- `golang.org/x/text` v0.29.0 → v0.41.0 (CVE-2026-56851, CVE-2026-56852: denial of service on crafted input, reached through pgx's SCRAM password normalization).
+- Release workflow: the manual tag input is passed through `env:` instead of being expanded inside the `run:` script (script injection).
+
 ### Added
 
 - End-to-end test of the `postgres` output (one column per register) against a typed test table: values, NaN as a float, a register without a column skipped with a warning, tags in `flags`/`series_key`, the legacy `timescaledb` name, and the upsert of a second run.
