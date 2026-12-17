@@ -2,6 +2,8 @@ module github.com/atrabilis/modbus-agent
 
 go 1.25.7
 
+toolchain go1.27.5
+
 require (
 	github.com/goburrow/modbus v0.1.0
 	github.com/jackc/pgx/v5 v5.9.2

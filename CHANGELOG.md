@@ -7,6 +7,7 @@
 - `github.com/jackc/pgx/v5` v5.9.1 → v5.9.2 (CVE-2026-41889 / GO-2026-5004: SQL injection with dollar-quoted strings in the simple protocol; that mode is not used here).
 - `golang.org/x/text` v0.29.0 → v0.41.0 (CVE-2026-56851, CVE-2026-56852: denial of service on crafted input, reached through pgx's SCRAM password normalization).
 - Release workflow: the manual tag input is passed through `env:` instead of being expanded inside the `run:` script (script injection).
+- Build toolchain: `toolchain go1.27.5` in `go.mod`. Releases were built with the exact `go` line (Go 1.25, no longer supported) and carried its standard-library vulnerabilities (`net/http`, `crypto/tls`, `crypto/x509`, …). The `go` line stays at the minimum, 1.25.7.
 
 ### Added
 
