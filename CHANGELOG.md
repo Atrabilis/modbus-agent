@@ -1,6 +1,16 @@
 # Changelog
 
+Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR.MINOR.PATCH`, where MAJOR changes
+break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
+Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
+
 ## Unreleased
+
+## v1.0.1 (2026-12-17)
+
+First SemVer release. Same code as `nightly-20261217-security` (below); only the version scheme changes. v1.0.0 was
+never published here: it is the baseline other repositories assigned to the nightly build that was running on the
+sites in November 2026.
 
 ## nightly-20261217-security (2026-12-17)
 
