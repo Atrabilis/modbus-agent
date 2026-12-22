@@ -1,11 +1,9 @@
 name: security
 
-# Same scanners and versions as the platform monorepo's security workflow
-# (atamostec-organization/iatamo-plataforma, .github/workflows/seguridad.yml).
-# The monorepo keeps a baseline of known findings; this repository has none,
-# so any finding fails the check. Vulnerabilities without a fixed version are
-# reported but do not fail it (there is nothing to upgrade to yet), and
-# licenses fail only when restricted or forbidden.
+# Pinned scanners, verified against their checksums. There is no baseline of
+# accepted findings, so any finding fails the check. Vulnerabilities without a
+# fixed version are reported but do not fail it (there is nothing to upgrade
+# to yet), and licenses fail only when restricted or forbidden.
 
 on:
   push:

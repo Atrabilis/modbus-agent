@@ -1,8 +1,7 @@
 name: release
 
-# Publishes vX.Y.Z: linux amd64/arm64 binaries, SHA256SUMS and an SPDX SBOM,
-# the same assets the platform monorepo publishes. The tag is the version the
-# binary reports (-version and collector_version).
+# Publishes vX.Y.Z: linux amd64/arm64 binaries, SHA256SUMS and an SPDX SBOM.
+# The tag is the version the binary reports (-version and collector_version).
 
 on:
   push:

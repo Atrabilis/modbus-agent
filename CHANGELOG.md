@@ -8,11 +8,11 @@ Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are
 
 ### Added
 
-- CI: `security` workflow on every push and pull request with the same scanners and versions as the platform monorepo: gitleaks (new commits), Semgrep `p/default`, Trivy (dependencies, misconfigurations, licenses) and govulncheck. Any finding fails the check, except vulnerabilities without a fixed version (only reported) and permissive licenses (only restricted or forbidden ones fail).
+- CI: `security` workflow on every push and pull request with pinned scanners: gitleaks (new commits), Semgrep `p/default`, Trivy (dependencies, misconfigurations, licenses) and govulncheck. Any finding fails the check, except vulnerabilities without a fixed version (only reported) and permissive licenses (only restricted or forbidden ones fail).
 
 ### Changed
 
-- Release assets: one `SHA256SUMS` for both binaries (was one `.sha256` file per binary) and an SPDX SBOM (`sbom.spdx.json`), as the monorepo publishes them. Binaries are built with the tag as their version, and the release fails if `-version` does not report it.
+- Release assets: one `SHA256SUMS` for both binaries (was one `.sha256` file per binary) and an SPDX SBOM (`sbom.spdx.json`). Binaries are built with the tag as their version, and the release fails if `-version` does not report it.
 - Workflows reference actions by commit SHA instead of mutable tags, and run with read-only permissions unless they publish.
 - `.gitignore`: `dist/`.
 
