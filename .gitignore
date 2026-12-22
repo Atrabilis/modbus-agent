@@ -1,1 +1,3 @@
 configs/
+# Build output (build.sh). Untracked files would mark the build as dirty.
+dist/

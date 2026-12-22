@@ -6,6 +6,16 @@ Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are
 
 ## Unreleased
 
+### Added
+
+- CI: `security` workflow on every push and pull request with the same scanners and versions as the platform monorepo: gitleaks (new commits), Semgrep `p/default`, Trivy (dependencies, misconfigurations, licenses) and govulncheck. Any finding fails the check; vulnerabilities without a fixed version are only reported.
+
+### Changed
+
+- Release assets: one `SHA256SUMS` for both binaries (was one `.sha256` file per binary) and an SPDX SBOM (`sbom.spdx.json`), as the monorepo publishes them. Binaries are built with the tag as their version, and the release fails if `-version` does not report it.
+- Workflows reference actions by commit SHA instead of mutable tags, and run with read-only permissions unless they publish.
+- `.gitignore`: `dist/`.
+
 ## v1.0.1 (2026-12-17)
 
 First SemVer release. Same code as `nightly-20261217-security` (below); only the version scheme changes. v1.0.0 was
