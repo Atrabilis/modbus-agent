@@ -8,7 +8,7 @@ Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are
 
 ### Added
 
-- CI: `security` workflow on every push and pull request with the same scanners and versions as the platform monorepo: gitleaks (new commits), Semgrep `p/default`, Trivy (dependencies, misconfigurations, licenses) and govulncheck. Any finding fails the check; vulnerabilities without a fixed version are only reported.
+- CI: `security` workflow on every push and pull request with the same scanners and versions as the platform monorepo: gitleaks (new commits), Semgrep `p/default`, Trivy (dependencies, misconfigurations, licenses) and govulncheck. Any finding fails the check, except vulnerabilities without a fixed version (only reported) and permissive licenses (only restricted or forbidden ones fail).
 
 ### Changed
 

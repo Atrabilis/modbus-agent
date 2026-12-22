@@ -4,7 +4,8 @@ name: security
 # (atamostec-organization/iatamo-plataforma, .github/workflows/seguridad.yml).
 # The monorepo keeps a baseline of known findings; this repository has none,
 # so any finding fails the check. Vulnerabilities without a fixed version are
-# reported but do not fail it (there is nothing to upgrade to yet).
+# reported but do not fail it (there is nothing to upgrade to yet), and
+# licenses fail only when restricted or forbidden.
 
 on:
   push:
@@ -66,10 +67,13 @@ jobs:
       - name: Code (Semgrep)
         run: semgrep scan --config p/default --metrics off --error .
 
+      # Licenses: permissive ones (MIT, BSD, Apache) are listed as LOW "notice";
+      # only restricted or forbidden ones (HIGH, CRITICAL) fail.
       - name: Dependencies, misconfigurations and licenses (Trivy)
         run: |
           trivy fs --quiet --scanners vuln,misconfig,license --format table .
-          trivy fs --quiet --scanners vuln,misconfig,license --ignore-unfixed --exit-code 1 --format table . > /dev/null
+          trivy fs --quiet --scanners vuln,misconfig --ignore-unfixed --exit-code 1 --format table . > /dev/null
+          trivy fs --quiet --scanners license --severity HIGH,CRITICAL --exit-code 1 --format table . > /dev/null
 
       # Only vulnerabilities the code actually reaches; exits non-zero on any.
       - name: Reachable Go vulnerabilities (govulncheck)
