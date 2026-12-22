@@ -8,10 +8,17 @@ Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are
 
 ### Added
 
+- `postgres_readings` output, the default when `type` is omitted: one row per source, plant, device, subdevice, timestamp and series in a single table for every collector (`sql/readings.sql`), with `protocol`, `tags`, a JSONB `payload` (`fields` and `meta`), the bytes read (`raw`, format 1: one entry per Modbus block), `collector_version`, `map_hash` and `ingested_at`. The register maps are stored once per hash in a maps table. The table is checked when the output starts: missing required columns or key stop that output, missing optional columns are skipped with a warning. Rows are written in one batch, retried one by one when the batch fails.
+- Top-level `source` in the polling config, required by `postgres_readings`.
+- Rounding in `postgres_readings`: integer registers to the decimals of their `gain`, `F32BE` to the shortest decimal of the 32-bit value, or `decimals: n` per register. `postgres` and `postgres_shadow` are unchanged.
+- `-version` flag, and the version printed at the start of every run. It comes from the build label (`-X main.version`, the release version or `git describe`) and the commit Go stores in the binary; a plain build reports `dev+<commit>`.
+- `build.sh`: linux amd64/arm64 binaries with the `git describe` version and `SHA256SUMS`.
 - CI: `security` workflow on every push and pull request with pinned scanners: gitleaks (new commits), Semgrep `p/default`, Trivy (dependencies, misconfigurations, licenses) and govulncheck. Any finding fails the check, except vulnerabilities without a fixed version (only reported) and permissive licenses (only restricted or forbidden ones fail).
 
 ### Changed
 
+- Storage outputs are independent: one that cannot start (missing table, missing env, bad settings) is skipped and the others are written; the run then exits with status 1. Before, any output failing to start stopped the run before polling. The run still stops at start when no output can be started.
+- An output without `type` is no longer rejected: it means `postgres_readings`.
 - Release assets: one `SHA256SUMS` for both binaries (was one `.sha256` file per binary) and an SPDX SBOM (`sbom.spdx.json`). Binaries are built with the tag as their version, and the release fails if `-version` does not report it.
 - Workflows reference actions by commit SHA instead of mutable tags, and run with read-only permissions unless they publish.
 - `.gitignore`: `dist/`.

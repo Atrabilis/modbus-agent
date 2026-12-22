@@ -105,3 +105,32 @@ func TestLoadConfigRejectsUnknownType(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigDefaultsToReadings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	config := `storage:
+  outputs:
+    - name: local
+      postgres_readings:
+        host_env: H
+        port_env: P
+        user_env: U
+        password_env: W
+        database_env: D
+        maps_table: register_maps
+`
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("an output without type must load: %v", err)
+	}
+	kind, pg, deprecated, err := cfg.Outputs[0].Resolve()
+	if err != nil || kind != KindPostgresReadings || deprecated != "" {
+		t.Fatalf("kind=%q deprecated=%q err=%v", kind, deprecated, err)
+	}
+	if pg.HostEnv != "H" || cfg.Outputs[0].PostgresReadings.MapsTable != "register_maps" {
+		t.Fatalf("settings not read: %+v / %+v", pg, cfg.Outputs[0].PostgresReadings)
+	}
+}

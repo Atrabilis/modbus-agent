@@ -8,10 +8,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Output kinds. Both write to plain PostgreSQL; neither needs TimescaleDB.
+// Output kinds. All write to plain PostgreSQL; none needs TimescaleDB.
 const (
-	KindPostgres       = "postgres"        // one column per register
-	KindPostgresShadow = "postgres_shadow" // one JSONB payload per row
+	KindPostgresReadings = "postgres_readings" // generic readings table (default)
+	KindPostgres         = "postgres"          // one column per register
+	KindPostgresShadow   = "postgres_shadow"   // one JSONB payload per row
 )
 
 // legacyTypes maps the old type names, kept as aliases, to the current kind.
@@ -29,11 +30,12 @@ type Config struct {
 }
 
 type OutputConfig struct {
-	Name           string         `yaml:"name"`
-	Type           string         `yaml:"type"`
-	Enabled        *bool          `yaml:"enabled,omitempty"`
-	Postgres       PostgresConfig `yaml:"postgres,omitempty"`
-	PostgresShadow PostgresConfig `yaml:"postgres_shadow,omitempty"`
+	Name             string         `yaml:"name"`
+	Type             string         `yaml:"type"`
+	Enabled          *bool          `yaml:"enabled,omitempty"`
+	Postgres         PostgresConfig `yaml:"postgres,omitempty"`
+	PostgresShadow   PostgresConfig `yaml:"postgres_shadow,omitempty"`
+	PostgresReadings ReadingsConfig `yaml:"postgres_readings,omitempty"`
 
 	// Legacy blocks, read when the new one is empty.
 	Timescaledb       PostgresConfig `yaml:"timescaledb,omitempty"`
@@ -52,6 +54,14 @@ type PostgresConfig struct {
 	Table       string `yaml:"table"`
 }
 
+// ReadingsConfig is the postgres_readings block: the connection and target
+// table, plus the table, in the same schema, where the register maps
+// referenced by map_hash are stored.
+type ReadingsConfig struct {
+	PostgresConfig `yaml:",inline"`
+	MapsTable      string `yaml:"maps_table,omitempty"`
+}
+
 func (c PostgresConfig) isZero() bool {
 	return c == PostgresConfig{}
 }
@@ -60,11 +70,14 @@ func (o OutputConfig) IsEnabled() bool {
 	return o.Enabled == nil || *o.Enabled
 }
 
-// Resolve returns the output kind and its settings. Legacy type names and
-// blocks are accepted; deprecated is non-empty when one was used, with a
-// message meant for the run log.
+// Resolve returns the output kind and its settings. An empty type means
+// postgres_readings. Legacy type names and blocks are accepted; deprecated is
+// non-empty when one was used, with a message meant for the run log.
 func (o OutputConfig) Resolve() (kind string, cfg PostgresConfig, deprecated string, err error) {
 	typ := strings.ToLower(strings.TrimSpace(o.Type))
+	if typ == "" {
+		typ = KindPostgresReadings
+	}
 	kind = typ
 	if current, ok := legacyTypes[typ]; ok {
 		kind = current
@@ -72,6 +85,8 @@ func (o OutputConfig) Resolve() (kind string, cfg PostgresConfig, deprecated str
 	}
 
 	switch kind {
+	case KindPostgresReadings:
+		cfg = o.PostgresReadings.PostgresConfig
 	case KindPostgres:
 		cfg = o.Postgres
 		if cfg.isZero() && !o.Timescaledb.isZero() {
@@ -85,7 +100,7 @@ func (o OutputConfig) Resolve() (kind string, cfg PostgresConfig, deprecated str
 			deprecated = joinNotes(deprecated, fmt.Sprintf("storage output %q uses block \"timescaledb_shadow:\", renamed to \"postgres_shadow:\"", o.Name))
 		}
 	default:
-		return "", PostgresConfig{}, "", fmt.Errorf("storage output %q: unsupported type %q (supported: %s, %s)", o.Name, o.Type, KindPostgres, KindPostgresShadow)
+		return "", PostgresConfig{}, "", fmt.Errorf("storage output %q: unsupported type %q (supported: %s, %s, %s)", o.Name, o.Type, KindPostgresReadings, KindPostgres, KindPostgresShadow)
 	}
 	return kind, cfg, deprecated, nil
 }
@@ -113,9 +128,6 @@ func LoadConfig(path string) (*Config, error) {
 	for i, output := range wrapper.Storage.Outputs {
 		if output.Name == "" {
 			return nil, fmt.Errorf("storage.outputs[%d].name is empty", i)
-		}
-		if output.Type == "" {
-			return nil, fmt.Errorf("storage.outputs[%d].type is empty", i)
 		}
 		// Reject an unknown type when loading, so --checkConfig catches it
 		// before deploy instead of the agent failing on every run.

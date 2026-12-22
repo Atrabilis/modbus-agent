@@ -174,6 +174,24 @@ func TestCheckConfigStorageAndResolution(t *testing.T) {
 			want:     "INVALID storage: storage.outputs is empty",
 		},
 		{
+			name:     "readings output needs a source",
+			config:   strings.Replace(strings.Replace(validConfig, "type: postgres_shadow", "type: postgres_readings", 1), "postgres_shadow:", "postgres_readings:", 1),
+			wantCode: 1,
+			want:     "needs a top-level source",
+		},
+		{
+			name:     "readings output with a source",
+			config:   strings.Replace(strings.Replace(strings.Replace(validConfig, "type: postgres_shadow", "type: postgres_readings", 1), "postgres_shadow:", "postgres_readings:", 1), "plant: plant_a", "plant: plant_a\nsource: logger_3000", 1),
+			wantCode: 0,
+			want:     "2 registers OK",
+		},
+		{
+			name:     "readings output rejects an invalid source",
+			config:   strings.Replace(strings.Replace(strings.Replace(validConfig, "type: postgres_shadow", "type: postgres_readings", 1), "postgres_shadow:", "postgres_readings:", 1), "plant: plant_a", "plant: plant_a\nsource: Logger-3000", 1),
+			wantCode: 1,
+			want:     `got "Logger-3000"`,
+		},
+		{
 			name:     "valid timestamp resolution",
 			config:   strings.Replace(validConfig, "plant: plant_a", "plant: plant_a\ntimestamp_resolution: 10s", 1),
 			wantCode: 0,

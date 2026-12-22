@@ -15,12 +15,15 @@ The storage configuration is independent from the polling configuration. A singl
 
 ## Supported storage backends
 
-Both write to plain PostgreSQL (TimescaleDB is not required):
+All three write to plain PostgreSQL (TimescaleDB is not required):
 
+- `postgres_readings` (the default when `type` is omitted): one row per source, plant, device, subdevice, timestamp and series, with the values in a JSONB `payload`, plus the bytes read, the agent version and a reference to the register map. The same table takes any collector and protocol. Contract: [`sql/readings.sql`](sql/readings.sql). See [`postgres_readings`](#postgres_readings).
 - `postgres_shadow`: one row per plant, device, slave and timestamp, with all registers in a JSONB `payload`. Any device fits without changing the table. Table layout: [`sql/postgres_shadow.sql`](sql/postgres_shadow.sql).
 - `postgres`: one column per register. The table must have a column for each register to store. Example: [`sql/postgres_example.sql`](sql/postgres_example.sql).
 
 The agent does not create tables; create them first with those files.
+
+The polling config does not depend on the output: `storage.outputs` only says where the run goes. Several outputs (hosts, tables or types) can take the same run, and each one is independent: an output that cannot start is skipped, the others are still written, and the run exits with status 1 at the end so the failure shows in systemd. The run stops at start only when no output could be started.
 
 The old names `timescaledb_shadow` and `timescaledb` (as `type:` and as the name of the settings block) are still accepted and log a `WARNING: ... renamed to ...`. InfluxDB support was removed: an `influxdb2` output, or any unknown type, makes the agent refuse to start and `--checkConfig` fail.
 
@@ -196,6 +199,7 @@ The polling configuration has this high-level structure:
 
 ```yaml
 plant: example_plant
+source: example_logger      # required by postgres_readings, see below
 devices:
   - device:
       name: example_device
@@ -229,6 +233,8 @@ devices:
               gain: 1
               flags:
 ```
+
+`source` names the data stream the config produces (usually the equipment model, e.g. `sungrow_sg250hx`); lowercase letters, digits and `_`. `postgres_readings` stores it in every row and the deployed table is partitioned by it, so all configs of the same equipment model should use the same value.
 
 ## Example: RTU over TCP
 
@@ -286,6 +292,75 @@ devices:
 
 ## Storage behavior
 
+### `postgres_readings`
+
+One row per subdevice (a Modbus slave), timestamp and series:
+
+| Column | Value |
+|---|---|
+| `source` | top-level `source` |
+| `plant` | top-level `plant` (or the `plant` tag) |
+| `device` | device `name` |
+| `subdevice` | slave `name` |
+| `ts` | start of the run rounded down to `timestamp_resolution`, UTC |
+| `record_key` | `h1:` + sha256 of the series tags, the same algorithm as `series_key`; slaves without series tags all share one value |
+| `protocol` | `modbus_tcp` or `modbus_rtu_over_tcp` |
+| `tags` | the series tags, e.g. `{"plant": "...", "module_number": "5"}` |
+| `payload` | `{"fields": {register name: value}, "meta": {"slave_id": n}}`; names are normalized as in the shadow and `raw_*` registers are left out (the bytes are in `raw`) |
+| `raw` | the Modbus responses the row was decoded from, format below |
+| `collector_version` | the agent version, see [Version](#version) |
+| `map_hash` | the register map that decoded the row |
+| `ingested_at` | time of the last write of the row |
+
+The key is `(source, plant, device, subdevice, ts, record_key)`. A second write of the same key replaces the values and refreshes `ingested_at`: the last value wins.
+
+**Rounding.** Values are rounded to what the register can carry, so `3 * 0.1` is stored as `0.3`, not `0.30000000000000004`:
+
+- integer types: as many decimals as `gain` has when written out (`gain: 0.1` → 1, `0.01` → 2, `1` → 0);
+- `F32BE`: the shortest decimal that reads back as the same 32-bit float (a sensor sending `32.008156` is stored as `32.008156`, not `32.00815582275391`);
+- a register can set its own number of decimals with `decimals: n`;
+- text, 64-bit integers, NaN and infinity are not changed.
+
+Only this output rounds; `postgres` and `postgres_shadow` keep storing the computed value.
+
+**`raw`.** All integers big-endian. Byte 0 is the format (`0x01`), then one entry per block read for the row:
+
+| Bytes | Field |
+|---|---|
+| 1 | function code |
+| 2 | start address as sent on the wire (after the slave `offset`) |
+| 2 | quantity, registers or coils |
+| 2 | data length `n` |
+| n | data bytes, as received |
+
+`raw` is `NULL` when nothing was read. With it, a row can be decoded again after a wrong `gain` or datatype is corrected.
+
+**Register maps.** `map_hash` is `m1:` + the first 16 bytes of sha256, in hex, over a canonical JSON of the slave's `offset` and, per register, address, function code, words, datatype, gain, `decimals` and name. Connection settings, slave name and id, descriptions and `storage` do not count: two slaves with the same map share the hash. The first time a hash is seen, the output stores the map in the maps table (`maps_table`, default `maps`, same schema) as JSONB.
+
+**Table check.** When the output starts, it reads the table layout:
+
+- the six key columns and `payload`, plus a primary key or unique index on the six, are required: without them the output does not start;
+- `protocol`, `tags`, `raw`, `collector_version`, `map_hash` and `ingested_at` are optional: a missing one is reported once (`WARNING: ... has no column ...; not written`) and the rest is written;
+- other columns are allowed if they are nullable or have a default;
+- without a usable maps table, maps are not stored and a warning says so.
+
+**Writes.** All rows of the run go in one batch. If the batch fails, each row is retried alone, so one bad row (for example a source with no partition in a partitioned table) does not lose the others; the log line `Output <name>: N readings written, M failed` gives the count and up to five errors are printed.
+
+```yaml
+storage:
+  outputs:
+    - name: local_bronze
+      postgres_readings:          # type: postgres_readings can be omitted
+        host_env: PG_HOST_LOCAL
+        port_env: PG_PORT_LOCAL
+        user_env: PG_USER_LOCAL
+        password_env: PG_PASSWORD_LOCAL
+        database_env: PG_DB_LOCAL
+        schema: bronze            # default
+        table: readings           # default
+        maps_table: maps          # default
+```
+
 ### `postgres`
 
 The `postgres` writer uses:
@@ -310,7 +385,7 @@ If a register does not have a matching column in the target table:
 
 Tags are never separate columns. When the table has `flags` (JSONB) and `series_key` columns, the tags other than the identity ones (`device_name`, `slave_name`, `slave_id`, `unit`, ...) go into `flags`, and `series_key` is a hash of them; read the plant with `flags->>'plant'`. See [`sql/postgres_example.sql`](sql/postgres_example.sql).
 
-For both PostgreSQL outputs:
+For the `postgres` and `postgres_shadow` outputs:
 
 - required tags are `device_name`, `slave_name`, and `slave_id`
 - top-level `plant` is propagated as a `plant` tag unless overridden
@@ -391,6 +466,12 @@ go run ./cmd \
 
 When `--interrogateOnly` is used, the agent polls and decodes values but does not write to any configured storage output.
 
+Version:
+
+```bash
+modbus-agent -version
+```
+
 Configuration check (no dotenv file, no network):
 
 ```bash
@@ -408,7 +489,25 @@ Every register is checked when the config is loaded:
 - For function codes 0, 3 and 4, `words` must cover the datatype: 2 for 32-bit types, 4 for 64-bit types, at least 1 otherwise.
 - For function codes 1 and 2, `words` is the number of coils/inputs: at least 1, at most 8 for `U8`, 16 for `U16`/`S16` and 32 for the 32-bit types; floats and 64-bit types cannot hold coils.
 
+`decimals`, when set, must be between 0 and 15.
+
 In a normal run an invalid register is skipped with `WARNING: skipping invalid register ...` once per run and the rest of the device is still read. With `--checkConfig` the same problems make the check fail.
+
+## Version
+
+Each run prints `modbus-agent <version>` first, and `postgres_readings` writes the same text to `collector_version`. Nobody edits it by hand:
+
+- `-X main.version=<label>` at build time gives the label: the release workflow passes the release tag (`v1.1.0`) and [`build.sh`](build.sh) passes `git describe --tags --long --dirty --match 'v*'` (`v1.0.1-3-g2a7370e`, 3 commits after `v1.0.1`);
+- Go stores the commit and whether the tree had uncommitted changes in the binary; a label without the commit gets it appended (`v1.1.0+2367631436ef`), changes add `.dirty` or keep git's `-dirty`;
+- a plain `go build` gives `dev+<commit>`.
+
+`modbus-agent -version` also prints the full commit, its date and the Go version. Deployments should refuse a `dev` or dirty binary.
+
+To build both Linux binaries with `SHA256SUMS`:
+
+```bash
+./build.sh            # into dist/
+```
 
 ## End-of-run counters
 
@@ -442,6 +541,8 @@ docker run -d --rm --name modbus-agent-e2e-pg -e POSTGRES_PASSWORD=e2e -p 127.0.
 MODBUS_AGENT_E2E_PG=postgres://postgres:e2e@127.0.0.1:55432/postgres go test ./cmd
 docker stop modbus-agent-e2e-pg
 ```
+
+`cmd/e2e_readings_test.go` does the same for `postgres_readings`, against a table partitioned by source and time as deployed: identity, tags, metadata, rounding, `raw` decoded back, the stored map, the upsert, a table with only the required columns, a missing table (the shadow is still written and the run exits with 1) and a source without partition (reported per row).
 
 To measure coverage of both the tests and the binary run (this is what CI does):
 

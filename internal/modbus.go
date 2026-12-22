@@ -15,6 +15,10 @@ import (
 
 type Devices struct {
 	Plant string `yaml:"plant"`
+	// Source names the data stream this config produces (for example
+	// "logger_3000"). The readings output stores it in every row and uses it
+	// to route the row to its partition; the other outputs ignore it.
+	Source string `yaml:"source,omitempty"`
 	// TimestampResolution is the step every sample timestamp is rounded down
 	// to, as a Go duration ("1m", "10s"). "0s" keeps the exact read time.
 	// Rows are keyed by timestamp, so it must not be shorter than the polling
@@ -165,16 +169,19 @@ type Slave struct {
 }
 
 type Register struct {
-	Register     int               `yaml:"register"`
-	FunctionCode int               `yaml:"function_code"`
-	Name         string            `yaml:"name"`
-	Description  string            `yaml:"description"`
-	Words        int               `yaml:"words"`
-	Datatype     string            `yaml:"datatype"`
-	Unit         string            `yaml:"unit"`
-	Gain         float64           `yaml:"gain"`
-	Flags        RegisterFlag      `yaml:"flags,omitempty"`
-	Tags         map[string]string `yaml:"tags,omitempty"`
+	Register     int     `yaml:"register"`
+	FunctionCode int     `yaml:"function_code"`
+	Name         string  `yaml:"name"`
+	Description  string  `yaml:"description"`
+	Words        int     `yaml:"words"`
+	Datatype     string  `yaml:"datatype"`
+	Unit         string  `yaml:"unit"`
+	Gain         float64 `yaml:"gain"`
+	// Decimals overrides the rounding the readings output applies to this
+	// register (see RoundValue). Unset means: derived from gain and datatype.
+	Decimals *int              `yaml:"decimals,omitempty"`
+	Flags    RegisterFlag      `yaml:"flags,omitempty"`
+	Tags     map[string]string `yaml:"tags,omitempty"`
 }
 
 // RegisterFlag supports heterogeneous keys used in YAML:

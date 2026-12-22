@@ -14,6 +14,7 @@ import (
 	"github.com/atrabilis/modbus-agent/internal"
 	"github.com/atrabilis/modbus-agent/storage"
 	"github.com/atrabilis/modbus-agent/storage/postgres"
+	"github.com/atrabilis/modbus-agent/storage/postgres_readings"
 	"github.com/atrabilis/modbus-agent/storage/postgres_shadow"
 
 	dotenv "github.com/joho/godotenv"
@@ -24,6 +25,7 @@ var (
 	envPath         = flag.String("envPath", "/etc/atamostec/modbus-agent/modbus-agent.env", "Path to the dotenv file")
 	interrogateOnly = flag.Bool("interrogateOnly", false, "Read devices without writing to configured storage outputs")
 	checkConfig     = flag.Bool("checkConfig", false, "Validate the register configuration and exit (status 1 if a register cannot be decoded)")
+	showVersion     = flag.Bool("version", false, "Print the version and exit")
 )
 
 type storageWriter interface {
@@ -38,6 +40,14 @@ type sample struct {
 	Tags      map[string]string
 	Fields    map[string]interface{}
 	Timestamp time.Time
+
+	// Used only by the readings output; the other outputs ignore them.
+	Field    string             // register name
+	Rounded  interface{}        // value rounded to the register resolution
+	Block    *internal.RawBlock // the read this value was decoded from
+	SlaveID  int
+	MapHash  string
+	Protocol string
 }
 
 type countingPollSession struct {
@@ -306,6 +316,11 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 
 	plannedDevice := dev
 	plannedDevice.Slaves = activeSlaves
+	protocol := internal.ProtocolName(dev)
+	mapHashes := make(map[string]string, len(activeSlaves))
+	for _, slave := range activeSlaves {
+		mapHashes[slave.Name], _ = internal.SlaveMap(slave)
+	}
 	for _, block := range internal.PlanReadBlocks(plannedDevice) {
 		session.SetSlaveID(byte(block.SlaveID))
 		blockReg := internal.Register{
@@ -343,6 +358,12 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 			}
 			continue
 		}
+		rawRead := &internal.RawBlock{
+			FunctionCode: block.FunctionCode,
+			StartAddress: block.StartAddress,
+			Quantity:     block.WordCount,
+			Data:         append([]byte(nil), rawBlock...),
+		}
 
 		for _, item := range block.PlannedReads {
 			reg := item.Register
@@ -374,7 +395,17 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 				reg.Name:          writeValue,
 				"raw_" + reg.Name: internal.RawHex(rawResp),
 			}
-			deviceSamples = append(deviceSamples, sample{Tags: tags, Fields: fields, Timestamp: ts})
+			deviceSamples = append(deviceSamples, sample{
+				Tags:      tags,
+				Fields:    fields,
+				Timestamp: ts,
+				Field:     reg.Name,
+				Rounded:   internal.RoundValue(reg, writeValue),
+				Block:     rawRead,
+				SlaveID:   slave.SlaveID,
+				MapHash:   mapHashes[slave.Name],
+				Protocol:  protocol,
+			})
 		}
 	}
 
@@ -383,8 +414,14 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 
 func main() {
 	// Stage 0: bootstrap (flags, environment, and execution timing).
-	fmt.Println("Time of execution:", time.Now().UTC().Format("2006-01-02 15:04:05"))
 	flag.Parse()
+	if *showVersion {
+		printVersion()
+		return
+	}
+	collectorVersion := agentVersion()
+	fmt.Println("modbus-agent", collectorVersion)
+	fmt.Println("Time of execution:", time.Now().UTC().Format("2006-01-02 15:04:05"))
 	if *configPath == "" {
 		log.Fatalf("Registers file path is required")
 	}
@@ -421,6 +458,10 @@ func main() {
 	}
 
 	var writers []storageWriter
+	var readingsWriters []readingsWriter
+	// Outputs that could not start. Each output is independent: the run goes
+	// on with the others and exits with an error at the end.
+	var initFailures []string
 
 	// Stage 2: initialize storage outputs from storage.outputs[].
 	if *interrogateOnly {
@@ -431,10 +472,12 @@ func main() {
 			log.Fatalf("Error loading storage config: %v", err)
 		}
 
+		enabledOutputs := 0
 		for i, output := range storageCfg.Outputs {
 			if !output.IsEnabled() {
 				continue
 			}
+			enabledOutputs++
 
 			kind, pgCfg, deprecated, err := output.Resolve()
 			if err != nil {
@@ -444,27 +487,55 @@ func main() {
 				fmt.Printf("WARNING: %s\n", deprecated)
 			}
 
+			var initErr error
 			switch kind {
 			case storage.KindPostgres:
 				w, err := postgres.NewWriter(output.Name, postgres.Config(pgCfg))
-				if err != nil {
-					log.Fatalf("Error initializing storage output %q: %v", output.Name, err)
+				if initErr = err; err == nil {
+					writers = append(writers, w)
 				}
-				writers = append(writers, w)
 			case storage.KindPostgresShadow:
 				w, err := postgres_shadow.NewWriter(output.Name, postgres_shadow.Config(pgCfg))
-				if err != nil {
-					log.Fatalf("Error initializing storage output %q: %v", output.Name, err)
+				if initErr = err; err == nil {
+					writers = append(writers, w)
 				}
-				writers = append(writers, w)
+			case storage.KindPostgresReadings:
+				if !internal.ValidSource(devices.Source) {
+					initErr = fmt.Errorf("the config needs a top-level source (lowercase letters, digits and _), got %q", devices.Source)
+					break
+				}
+				cfg := postgres_readings.Config{
+					HostEnv:     pgCfg.HostEnv,
+					PortEnv:     pgCfg.PortEnv,
+					UserEnv:     pgCfg.UserEnv,
+					PasswordEnv: pgCfg.PasswordEnv,
+					DatabaseEnv: pgCfg.DatabaseEnv,
+					Schema:      pgCfg.Schema,
+					Table:       pgCfg.Table,
+					MapsTable:   output.PostgresReadings.MapsTable,
+				}
+				w, err := postgres_readings.NewWriter(output.Name, cfg)
+				if initErr = err; err == nil {
+					readingsWriters = append(readingsWriters, w)
+				}
+			}
+			if initErr != nil {
+				fmt.Printf("ERROR: storage output %q not started: %v\n", output.Name, initErr)
+				initFailures = append(initFailures, fmt.Sprintf("%s (%v)", output.Name, initErr))
 			}
 		}
 
-		if len(writers) == 0 {
+		if enabledOutputs == 0 {
 			log.Fatalf("No enabled storage outputs configured")
+		}
+		if len(writers)+len(readingsWriters) == 0 {
+			log.Fatalf("No storage output could be started: %s", strings.Join(initFailures, "; "))
 		}
 		defer func() {
 			for _, w := range writers {
+				w.Close()
+			}
+			for _, w := range readingsWriters {
 				w.Close()
 			}
 		}()
@@ -587,8 +658,29 @@ func main() {
 		fmt.Printf("Stage 4 dispatch time: %s\n", time.Since(dispatchBegin))
 	}
 
+	// Stage 4b: readings outputs take the whole run as readings.
+	if len(readingsWriters) > 0 {
+		buildBegin := time.Now()
+		readings := buildReadings(samples, devices.Source, collectorVersion)
+		maps := registerMaps(devices)
+		fmt.Printf("Readings: %d samples -> %d readings (%s)\n", len(samples), len(readings), time.Since(buildBegin))
+		for _, w := range readingsWriters {
+			if !w.Available() {
+				fmt.Printf("Skipping output: %s (backend unavailable)\n", w.Name())
+				continue
+			}
+			writeBegin := time.Now()
+			w.WriteMaps(maps)
+			written, failed := w.WriteReadings(readings)
+			fmt.Printf("Output %s: %d readings written, %d failed (%s)\n", w.Name(), written, failed, time.Since(writeBegin))
+		}
+	}
+
 	// Stage 5: finish execution.
 	fmt.Printf("Total Modbus requests: %d\n", totalRequests)
 	fmt.Printf("Failed/timeout Modbus requests: %d\n", totalFailedRequests)
 	fmt.Println("Time taken:", time.Since(begin))
+	if len(initFailures) > 0 {
+		log.Fatalf("Storage outputs not started: %s", strings.Join(initFailures, "; "))
+	}
 }
