@@ -67,6 +67,9 @@ func (i RegisterIssue) String() string {
 
 // ValidateRegister returns why reg cannot be decoded correctly, or "" if it can.
 func ValidateRegister(reg Register) string {
+	if reg.Decimals != nil && (*reg.Decimals < 0 || *reg.Decimals > MaxDecimals) {
+		return fmt.Sprintf("decimals=%d: must be between 0 and %d", *reg.Decimals, MaxDecimals)
+	}
 	switch reg.FunctionCode {
 	case 1, 2:
 		maxCoils, ok := maxCoilsByDatatype[reg.Datatype]
@@ -100,7 +103,10 @@ func ValidateRegister(reg Register) string {
 // collection of every other register.
 func ValidateDevices(devices Devices) (Devices, []RegisterIssue) {
 	var issues []RegisterIssue
-	out := Devices{Plant: devices.Plant, Devices: make([]DeviceItem, 0, len(devices.Devices))}
+	// Copy every top-level setting (plant, source, timestamp_resolution);
+	// only the device list is rebuilt.
+	out := devices
+	out.Devices = make([]DeviceItem, 0, len(devices.Devices))
 	for _, item := range devices.Devices {
 		dev := item.Device
 		slaves := make([]Slave, 0, len(dev.Slaves))

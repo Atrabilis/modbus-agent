@@ -8,6 +8,7 @@ import (
 	"github.com/atrabilis/modbus-agent/internal"
 	"github.com/atrabilis/modbus-agent/storage"
 	"github.com/atrabilis/modbus-agent/storage/postgres"
+	"github.com/atrabilis/modbus-agent/storage/postgres_readings"
 	"github.com/atrabilis/modbus-agent/storage/postgres_shadow"
 )
 
@@ -37,7 +38,7 @@ func validateConfigFile(path string, out io.Writer) int {
 		_, _ = fmt.Fprintf(out, "INVALID %v\n", err)
 		problems++
 	}
-	problems += validateStorage(path, out)
+	problems += validateStorage(path, devices.Source, out)
 
 	_, issues := internal.ValidateDevices(devices)
 	for _, issue := range issues {
@@ -56,7 +57,7 @@ func validateConfigFile(path string, out io.Writer) int {
 // validateStorage reports storage outputs the agent would refuse to start
 // with, and returns how many problems it found. Legacy type names are only
 // warned about.
-func validateStorage(path string, out io.Writer) int {
+func validateStorage(path, source string, out io.Writer) int {
 	cfg, err := storage.LoadConfig(path)
 	if err != nil {
 		_, _ = fmt.Fprintf(out, "INVALID storage: %v\n", err)
@@ -80,6 +81,18 @@ func validateStorage(path string, out io.Writer) int {
 			_, _ = fmt.Fprintf(out, "WARNING: %s\n", deprecated)
 		}
 		switch kind {
+		case storage.KindPostgresReadings:
+			err = postgres_readings.Config{
+				HostEnv:     pgCfg.HostEnv,
+				PortEnv:     pgCfg.PortEnv,
+				UserEnv:     pgCfg.UserEnv,
+				PasswordEnv: pgCfg.PasswordEnv,
+				DatabaseEnv: pgCfg.DatabaseEnv,
+			}.Validate(output.Name)
+			if err == nil && !internal.ValidSource(source) {
+				err = fmt.Errorf("storage output %q (%s) needs a top-level source (lowercase letters, digits and _), got %q",
+					output.Name, kind, source)
+			}
 		case storage.KindPostgres:
 			err = postgres.Config(pgCfg).Validate(output.Name)
 		case storage.KindPostgresShadow:

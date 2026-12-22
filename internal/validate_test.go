@@ -42,6 +42,8 @@ func TestValidateRegisterRejects(t *testing.T) {
 		{"U8 holds at most 8 coils", Register{FunctionCode: 1, Datatype: "U8", Words: 9}, "at most 8 coils"},
 		{"U16 holds at most 16 inputs", Register{FunctionCode: 2, Datatype: "U16", Words: 17}, "at most 16 coils"},
 		{"zero coils", Register{FunctionCode: 2, Datatype: "U16", Words: 0}, "needs at least 1 coil"},
+		{"negative decimals", Register{FunctionCode: 3, Datatype: "U16", Words: 1, Decimals: intPtr(-1)}, "decimals=-1: must be between 0 and 15"},
+		{"too many decimals", Register{FunctionCode: 3, Datatype: "F32BE", Words: 2, Decimals: intPtr(16)}, "decimals=16"},
 	}
 	for _, c := range cases {
 		if got := ValidateRegister(c.reg); !strings.Contains(got, c.want) {
