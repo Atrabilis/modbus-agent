@@ -142,15 +142,25 @@ timeout_ms: 2500
 
 If omitted, the default timeout is `500ms`. This timeout applies to normal polling reads and to the initial TCP connection attempt.
 
-## Transaction ID retry
+## Controllers shared with other clients
 
-Some Modbus TCP gateways can return a late response with an unexpected transaction id. Each device may define how many times to retry that read:
+Some controllers and gateways, when several clients poll them, leave requests without a reply or deliver the reply of another client. Over Modbus TCP, a reply whose transaction id is not the one of the request is always discarded, and the agent keeps waiting for its own until the timeout. Two settings per device say what to do when it does not arrive:
 
 ```yaml
+timeout_ms: 400
+timeout_retries: 9
 transaction_id_retries: 2
 ```
 
-If omitted, the default is `1`. Set `0` to disable this retry. Other errors, such as regular TCP timeouts, are not retried by this setting.
+- `timeout_retries`
+  - how many times a read without reply is sent again
+  - default `0`: the read is given up
+  - only for `mode: tcp`. Modbus RTU frames carry no transaction id, so a late reply could be taken for the one of the next request; `-check-config` rejects it there
+- `transaction_id_retries`
+  - the same, when only replies with another transaction id arrived
+  - default `1`; `0` disables it. If `timeout_retries` is higher, that value is used
+
+A short timeout with several retries usually works better than a long one: a controller that loses a request will not answer it later. Set `timeout_ms` above the slowest normal reply. For a device that does not answer at all, every block takes up to `timeout_ms` x (`timeout_retries` + 1), so check that the whole run fits in the polling interval.
 
 ## Read optimization
 
@@ -190,6 +200,8 @@ If `read_optimization` is omitted, the current defaults are:
 ### Protocol limits
 
 For `function_code 3` and `function_code 4`, the Modbus protocol limits a single request to 125 registers. If a larger `max_block_words` value is configured, the planner clamps it to 125.
+
+Some controllers accept requests of up to 125 registers but cannot send a reply longer than 255 bytes: 124 or 125 registers come back cut to a few bytes, while 123 or fewer arrive complete. The agent reports these as timeouts or as an invalid length. Set `max_block_words: 120` for them.
 
 The current implementation does not perform shared block planning for `function_code 1` coils.
 
