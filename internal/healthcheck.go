@@ -34,7 +34,7 @@ func RunSlaveHealthcheck(dev Device, slave Slave, session PollSession) bool {
 	policy := dev.Healthcheck.SuccessPolicyMode()
 	passed := 0
 	for i, probe := range dev.Healthcheck.Probes {
-		if runHealthProbe(dev.Name, i, probe, &slave, session, session) {
+		if runHealthProbe(dev, i, probe, &slave, session, session) {
 			passed++
 			if policy == "any" {
 				log.Printf("Device %s: healthcheck passed (policy=any)", dev.Name)
@@ -59,7 +59,8 @@ func RunSlaveHealthcheck(dev Device, slave Slave, session PollSession) bool {
 	return false
 }
 
-func runHealthProbe(devName string, idx int, probe HealthcheckProbe, slave *Slave, session PollSession, client modbusReadClient) bool {
+func runHealthProbe(dev Device, idx int, probe HealthcheckProbe, slave *Slave, session PollSession, client modbusReadClient) bool {
+	devName := dev.Name
 	probeName := probe.Name
 	if probeName == "" {
 		probeName = fmt.Sprintf("probe_%d", idx)
@@ -109,8 +110,16 @@ func runHealthProbe(devName string, idx int, probe HealthcheckProbe, slave *Slav
 		Words:        words,
 	}
 
+	// A closed connection tells nothing about the slave, so it does not use up
+	// an attempt of the probe until the retries of the device run out.
+	closed := 0
 	for attempt := 1; attempt <= attempts; attempt++ {
-		if _, err := ReadRegisters(client, reg, probe.Offset); err != nil {
+		_, err := ReadRegisters(client, reg, probe.Offset)
+		for closedByPeer(err) && closed < dev.ReadRetryCount(err) {
+			closed++
+			_, err = ReadRegisters(client, reg, probe.Offset)
+		}
+		if err != nil {
 			log.Printf("Device %s: healthcheck %s attempt=%d/%d failed: %v", devName, probeName, attempt, attempts, err)
 			continue
 		}

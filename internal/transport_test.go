@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -264,17 +265,18 @@ func TestReadRetryCount(t *testing.T) {
 		err  error
 		want int
 	}{
-		"timeout, default":             {Device{}, timeout, 1},
-		"timeout, configured":          {Device{TimeoutRetries: n(4)}, timeout, 4},
-		"timeout, disabled":            {Device{TimeoutRetries: n(0)}, timeout, 0},
-		"foreign, default":             {Device{}, foreign, 1},
-		"foreign, own setting":         {Device{TransactionIDRetries: n(0)}, foreign, 0},
-		"foreign, highest of the two":  {Device{TransactionIDRetries: n(2), TimeoutRetries: n(5)}, foreign, 5},
-		"damaged frame":                {Device{}, &frameError{}, 1},
-		"busy":                         {Device{}, &ExceptionError{Code: 6}, 1},
-		"no reply behind the gateway":  {Device{}, &ExceptionError{Code: 11}, 1},
-		"illegal address":              {Device{TimeoutRetries: n(5)}, &ExceptionError{Code: 2}, 0},
-		"connection closed or refused": {Device{TimeoutRetries: n(5)}, io.EOF, 0},
+		"timeout, default":            {Device{}, timeout, 1},
+		"timeout, configured":         {Device{TimeoutRetries: n(4)}, timeout, 4},
+		"timeout, disabled":           {Device{TimeoutRetries: n(0)}, timeout, 0},
+		"foreign, default":            {Device{}, foreign, 1},
+		"foreign, own setting":        {Device{TransactionIDRetries: n(0)}, foreign, 0},
+		"foreign, highest of the two": {Device{TransactionIDRetries: n(2), TimeoutRetries: n(5)}, foreign, 5},
+		"damaged frame":               {Device{}, &frameError{}, 1},
+		"busy":                        {Device{}, &ExceptionError{Code: 6}, 1},
+		"no reply behind the gateway": {Device{}, &ExceptionError{Code: 11}, 1},
+		"illegal address":             {Device{TimeoutRetries: n(5)}, &ExceptionError{Code: 2}, 0},
+		"connection closed":           {Device{TimeoutRetries: n(5)}, io.EOF, 5},
+		"connection refused":          {Device{TimeoutRetries: n(5)}, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, 0},
 	} {
 		if got := tc.dev.ReadRetryCount(tc.err); got != tc.want {
 			t.Errorf("%s: %d retries, want %d", name, got, tc.want)

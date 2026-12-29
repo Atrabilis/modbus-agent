@@ -4,6 +4,13 @@ Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR
 break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
 Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
 
+## v1.4.0 (2026-12-29)
+
+### Changed
+
+- `timeout_retries` also covers connections closed by the device. Before, the read was repeated only once, whatever the setting; that repetition stays, and each retry adds two more tries.
+- Healthcheck probes follow the same rule: a closed connection is tried again up to `timeout_retries` times before it counts as a failed attempt of the probe, because it tells nothing about the slave.
+
 ## v1.3.0 (2026-12-29)
 
 Review of the agent against the Modbus specifications. Existing configuration files keep working.

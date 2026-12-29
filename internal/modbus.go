@@ -127,7 +127,7 @@ func (d Device) ReadRetryCount(err error) int {
 			return d.TransactionIDRetryCount()
 		}
 		return max(d.TransactionIDRetryCount(), retries)
-	case IsTimeout(err), errors.As(err, &damaged):
+	case IsTimeout(err), closedByPeer(err), errors.As(err, &damaged):
 		return retries
 	case errors.As(err, &exception) && (exception.Code == exceptionBusy || exception.Code == exceptionGatewayTarget):
 		return retries
