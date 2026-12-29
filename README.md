@@ -140,27 +140,40 @@ Each device may define a Modbus request timeout:
 timeout_ms: 2500
 ```
 
-If omitted, the default timeout is `500ms`. This timeout applies to normal polling reads and to the initial TCP connection attempt.
+If omitted, the default timeout is `500ms`. This timeout applies to normal polling reads and to the TCP connection attempts. Set it above the slowest normal reply of the device.
 
-## Controllers shared with other clients
+## Retries
 
-Some controllers and gateways, when several clients poll them, leave requests without a reply or deliver the reply of another client. Over Modbus TCP, a reply whose transaction id is not the one of the request is always discarded, and the agent keeps waiting for its own until the timeout. Two settings per device say what to do when it does not arrive:
+A read that gets no reply is sent again:
 
 ```yaml
 timeout_ms: 400
 timeout_retries: 9
-transaction_id_retries: 2
 ```
 
 - `timeout_retries`
-  - how many times a read without reply is sent again
-  - default `0`: the read is given up
-  - only for `mode: tcp`. Modbus RTU frames carry no transaction id, so a late reply could be taken for the one of the next request; `-check-config` rejects it there
+  - default `1`; `0` disables it
+  - also applies to replies with a wrong checksum (`rtu_over_tcp`), and to the exceptions 6 (server busy) and 11 (no reply from the device behind the gateway). Other exceptions are final: the device answered
 - `transaction_id_retries`
-  - the same, when only replies with another transaction id arrived
-  - default `1`; `0` disables it. If `timeout_retries` is higher, that value is used
+  - older setting, only for the case in which nothing but replies to other requests arrived. It is not needed in new configs; when both are set, the highest counts
 
-A short timeout with several retries usually works better than a long one: a controller that loses a request will not answer it later. Set `timeout_ms` above the slowest normal reply. For a device that does not answer at all, every block takes up to `timeout_ms` x (`timeout_retries` + 1), so check that the whole run fits in the polling interval.
+After three blocks in a row without reply, the next ones are tried once until the device answers again, so a device that is off does not make the run much longer.
+
+Some controllers lose many requests, above all when several clients poll them. A short timeout with several retries then works better than a long one, because a lost request is never answered. Check that the whole run still fits in the polling interval.
+
+## Modbus conformance
+
+The agent follows the *MODBUS Application Protocol Specification* V1.1b3, the *MODBUS Messaging on TCP/IP Implementation Guide* V1.0b and, for `rtu_over_tcp`, the master rules of *MODBUS over Serial Line* V1.02:
+
+- One request at a time per connection (`NumberMaxOfClientTransaction` is 1), with one connection for the whole run. Devices of the same config with the same address take turns instead of opening several connections.
+- A reply is used only if it belongs to the request. Modbus TCP: transaction id, unit, function and size; replies with another transaction id are discarded and the agent keeps waiting until the timeout. RTU: unit, function, size and checksum; what is left from an earlier request is dropped before sending the next one.
+- When the device closes the connection, the agent opens it again and repeats the read once.
+- Limits: 125 registers or 2000 coils per read, addresses 0 to 65535, `slave_id` 0 to 255. `-checkConfig` rejects anything else, and a run skips those registers.
+- `port` is 502 when omitted.
+
+RTU frames carry no transaction id. A reply that arrives after its timeout can be taken for a later one only if unit, function and size are the same, so in `rtu_over_tcp` prefer a long timeout.
+
+Not implemented: writing (the agent only reads), several requests in flight, and file, FIFO and diagnostic functions.
 
 ## Read optimization
 

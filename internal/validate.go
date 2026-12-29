@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // minWordsByDatatype lists every datatype decodeRegisterValue understands and
@@ -97,6 +98,41 @@ func ValidateRegister(reg Register) string {
 	}
 }
 
+// validateRequest returns why reg cannot be asked to slave, or "" if it can.
+// Out of range numbers would be cut to 8 or 16 bits and read something else.
+func validateRequest(slave Slave, reg Register) string {
+	if slave.SlaveID < 0 || slave.SlaveID > 255 {
+		return fmt.Sprintf("slave_id=%d: must be between 0 and 255", slave.SlaveID)
+	}
+	if limit := maxQuantity(reg.FunctionCode); reg.Words > limit {
+		return fmt.Sprintf("words=%d: one request reads at most %d", reg.Words, limit)
+	}
+	first := reg.Register - slave.Offset
+	if last := first + reg.Words - 1; first < 0 || last > 65535 {
+		return fmt.Sprintf("offset=%d: addresses %d to %d are not between 0 and 65535", slave.Offset, first, last)
+	}
+	return ""
+}
+
+// ValidateDevice returns the problems of the settings of a device that do not
+// depend on its registers.
+func ValidateDevice(dev Device) []string {
+	var problems []string
+	if strings.TrimSpace(dev.IP) == "" {
+		problems = append(problems, "ip is missing")
+	}
+	if dev.Port < 0 || dev.Port > 65535 {
+		problems = append(problems, fmt.Sprintf("port=%d: must be between 1 and 65535", dev.Port))
+	}
+	if _, known := dev.transportMode(); !known {
+		problems = append(problems, fmt.Sprintf("mode=%q is unknown; tcp is used", dev.Mode))
+	}
+	if dev.TimeoutRetries != nil && *dev.TimeoutRetries < 0 {
+		problems = append(problems, fmt.Sprintf("timeout_retries=%d: must be 0 or more", *dev.TimeoutRetries))
+	}
+	return problems
+}
+
 // ValidateDevices checks every register and returns a copy of devices without
 // the invalid ones, plus the list of problems found. Invalid registers are
 // dropped instead of failing the whole run, so one bad entry does not stop the
@@ -113,7 +149,11 @@ func ValidateDevices(devices Devices) (Devices, []RegisterIssue) {
 		for _, slave := range dev.Slaves {
 			kept := make([]Register, 0, len(slave.Registers))
 			for _, reg := range slave.Registers {
-				if problem := ValidateRegister(reg); problem != "" {
+				problem := ValidateRegister(reg)
+				if problem == "" {
+					problem = validateRequest(slave, reg)
+				}
+				if problem != "" {
 					issues = append(issues, RegisterIssue{Device: dev.Name, Slave: slave.Name, Register: reg, Problem: problem})
 					continue
 				}

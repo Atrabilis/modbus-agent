@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/goburrow/modbus"
+	"github.com/atrabilis/modbus-agent/internal"
 )
 
 func main() {
@@ -37,20 +37,16 @@ func main() {
 	}
 
 	addr := fmt.Sprintf("%s:%d", *ip, *port)
-	handler := modbus.NewTCPClientHandler(addr)
-	handler.Timeout = *timeout
-	handler.SlaveId = byte(*slaveID)
-
-	if err := handler.Connect(); err != nil {
+	client, err := internal.NewClient(internal.Device{IP: *ip, Port: *port, TimeoutMs: int(timeout.Milliseconds())})
+	if err != nil {
 		log.Fatalf("Error connecting to Modbus (%s): %v", addr, err)
 	}
+	client.SetSlaveID(byte(*slaveID))
 	defer func() {
-		if err := handler.Close(); err != nil {
+		if err := client.Close(); err != nil {
 			log.Printf("close error: %v", err)
 		}
 	}()
-
-	client := modbus.NewClient(handler)
 
 	ts := time.Now().UTC().Format("2006-01-02 15:04:05")
 	begin := time.Now()
@@ -58,11 +54,6 @@ func main() {
 	resp, err := client.ReadCoils(uint16(*startRegister), uint16(*quantity))
 	if err != nil {
 		log.Fatalf("read err fc=1 addr=%d quantity=%d: %v", *startRegister, *quantity, err)
-	}
-
-	expectedBytes := (*quantity + 7) / 8
-	if len(resp) != expectedBytes {
-		log.Printf("unexpected response length: got=%d want=%d", len(resp), expectedBytes)
 	}
 
 	fmt.Printf("Time of execution: %s\n", ts)

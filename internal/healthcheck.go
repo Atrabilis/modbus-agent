@@ -17,10 +17,6 @@ func ShouldFailRunOnDeviceFailure(dev Device) bool {
 	return dev.Healthcheck != nil && dev.Healthcheck.IsEnabled() && dev.Healthcheck.OnFailMode() == "fail_run"
 }
 
-func RunDeviceHealthcheck(dev Device, session PollSession) bool {
-	return RunSlaveHealthcheck(dev, Slave{}, session)
-}
-
 func RunSlaveHealthcheck(dev Device, slave Slave, session PollSession) bool {
 	if slave.SkipHealthcheck {
 		return true
@@ -114,22 +110,8 @@ func runHealthProbe(devName string, idx int, probe HealthcheckProbe, slave *Slav
 	}
 
 	for attempt := 1; attempt <= attempts; attempt++ {
-		resp, err := ReadRegisters(client, reg, probe.Offset)
-		if err != nil {
+		if _, err := ReadRegisters(client, reg, probe.Offset); err != nil {
 			log.Printf("Device %s: healthcheck %s attempt=%d/%d failed: %v", devName, probeName, attempt, attempts, err)
-			continue
-		}
-		want := ExpectedResponseBytes(reg)
-		if len(resp) != want {
-			log.Printf(
-				"Device %s: healthcheck %s attempt=%d/%d unexpected length got=%d want=%d",
-				devName,
-				probeName,
-				attempt,
-				attempts,
-				len(resp),
-				want,
-			)
 			continue
 		}
 		log.Printf("Device %s: healthcheck %s passed at attempt=%d/%d", devName, probeName, attempt, attempts)

@@ -19,7 +19,9 @@ type sharedGateway struct {
 	foreign int              // replies of another client sent before each own one, or instead of it
 	cutAt   int              // request answered with half a frame; -1 for none
 	conns   atomic.Int32
-	seen    atomic.Int32
+	// delayFirst is how late the first reply is.
+	delayFirst time.Duration
+	seen       atomic.Int32
 }
 
 func (g *sharedGateway) start(t *testing.T) int {
@@ -70,6 +72,9 @@ func (g *sharedGateway) serve(conn net.Conn) {
 		case n == g.cutAt:
 			_, _ = conn.Write(own[:8])
 		case g.answer == nil || g.answer(n):
+			if n == 0 {
+				time.Sleep(g.delayFirst)
+			}
 			_, _ = conn.Write(own)
 		}
 	}
@@ -79,7 +84,7 @@ func (g *sharedGateway) serve(conn net.Conn) {
 // another request would show.
 func sharedDevice(port, timeoutRetries int) internal.Device {
 	dev := internal.Device{
-		Name: "ncu", IP: "127.0.0.1", Port: port, TimeoutMs: 60, TimeoutRetries: timeoutRetries,
+		Name: "ncu", IP: "127.0.0.1", Port: port, TimeoutMs: 60, TimeoutRetries: &timeoutRetries,
 		Slaves: []internal.Slave{{Name: "ncu", SlaveID: 1}},
 	}
 	for _, addr := range []int{10, 20, 30, 40} {
@@ -144,22 +149,30 @@ func TestPollDeviceReconnectsAfterHalfAFrame(t *testing.T) {
 	}
 }
 
-func TestTimeoutRetriesAreOnlyForTCP(t *testing.T) {
+func TestPollDeviceRetriesOnceByDefault(t *testing.T) {
 	t.Parallel()
-	timeout := &net.OpError{Op: "read", Err: timeoutError{}}
-	if n := (internal.Device{TimeoutRetries: 3}).ReadRetryCount(timeout); n != 3 {
-		t.Errorf("tcp: %d retries, want 3", n)
-	}
-	if n := (internal.Device{Mode: "rtu_over_tcp", TimeoutRetries: 3}).ReadRetryCount(timeout); n != 0 {
-		t.Errorf("rtu_over_tcp: %d retries, want 0", n)
-	}
-	if n := (internal.Device{TimeoutRetries: 3}).ReadRetryCount(io.EOF); n != 0 {
-		t.Errorf("other errors: %d retries, want 0", n)
+	g := &sharedGateway{answer: func(n int) bool { return n%2 == 1 }, cutAt: -1}
+	dev := sharedDevice(g.start(t), 0)
+	dev.TimeoutRetries = nil
+	if requests, out := checkShared(t, dev, 4); requests != 8 {
+		t.Fatalf("%d requests, want 8\n%s", requests, out)
 	}
 }
 
-type timeoutError struct{}
+// A device that is off must not make the run much longer because of the retries.
+func TestPollDeviceStopsRetryingASilentDevice(t *testing.T) {
+	t.Parallel()
+	g := &sharedGateway{answer: func(int) bool { return false }, cutAt: -1}
+	if requests, out := checkShared(t, sharedDevice(g.start(t), 2), 0); requests != 3*3+1 {
+		t.Fatalf("%d requests, want 10: three blocks with two retries and one without\n%s", requests, out)
+	}
+}
 
-func (timeoutError) Error() string   { return "i/o timeout" }
-func (timeoutError) Timeout() bool   { return true }
-func (timeoutError) Temporary() bool { return true }
+// A late reply used to shift every later read of the run by one.
+func TestPollDeviceLateReplyDoesNotShiftTheNextOnes(t *testing.T) {
+	t.Parallel()
+	g := &sharedGateway{cutAt: -1, delayFirst: 90 * time.Millisecond}
+	if requests, out := checkShared(t, sharedDevice(g.start(t), 1), 4); requests != 5 {
+		t.Fatalf("%d requests, want 5\n%s", requests, out)
+	}
+}

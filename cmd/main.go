@@ -6,7 +6,6 @@ import (
 	"log"
 	"os"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -285,13 +284,18 @@ func decodeRegisterValue(ts time.Time, reg internal.Register, decodedResp []byte
 	}
 }
 
+// maxUnanswered is how many consecutive blocks may stay without reply before
+// the next ones are tried only once, so that a device that is off does not make
+// the run longer. The retries come back with the first reply.
+const maxUnanswered = 3
+
 func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, string, int, int, error) {
 	var out strings.Builder
 	fmt.Fprintf(&out, "Device: %s\n", dev.Name)
 
 	baseSession, err := internal.NewPollSession(dev)
 	if err != nil {
-		addr := dev.IP + ":" + strconv.Itoa(dev.Port)
+		addr := dev.Address()
 		fmt.Fprintf(&out, "  ERROR: unable to connect to Modbus endpoint %s (%s): %v\n", addr, dev.TransportMode(), err)
 		return nil, out.String(), 0, 0, err
 	}
@@ -321,6 +325,7 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 	for _, slave := range activeSlaves {
 		mapHashes[slave.Name], _ = internal.SlaveMap(slave)
 	}
+	unanswered := 0 // consecutive blocks without reply
 	for _, block := range internal.PlanReadBlocks(plannedDevice) {
 		session.SetSlaveID(byte(block.SlaveID))
 		blockReg := internal.Register{
@@ -331,10 +336,14 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 
 		rawBlock, err := internal.ReadRegisters(session, blockReg, 0)
 		retries := 0
-		for err != nil && retries < dev.ReadRetryCount(err) {
+		for err != nil && unanswered < maxUnanswered && retries < dev.ReadRetryCount(err) {
 			retries++
-			session.SetSlaveID(byte(block.SlaveID))
 			rawBlock, err = internal.ReadRegisters(session, blockReg, 0)
+		}
+		if internal.IsNoReply(err) {
+			unanswered++
+		} else {
+			unanswered = 0
 		}
 		if retries > 0 && err == nil {
 			fmt.Fprintf(&out, "    read answered after %d retries fc=%d addr=%d words=%d\n",
@@ -347,13 +356,6 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 			continue
 		}
 
-		want := internal.ExpectedResponseBytes(blockReg)
-		if len(rawBlock) != want {
-			for _, item := range block.PlannedReads {
-				fmt.Fprintf(&out, "    unexpected length at addr=%d: got=%d want=%d\n", item.Register.Register, len(rawBlock), want)
-			}
-			continue
-		}
 		rawRead := &internal.RawBlock{
 			FunctionCode: block.FunctionCode,
 			StartAddress: block.StartAddress,
@@ -449,6 +451,11 @@ func main() {
 	// Skip registers that cannot be decoded instead of dropping their values on
 	// every read; the rest of the device is still collected.
 	devices, registerIssues := internal.ValidateDevices(devices)
+	for _, item := range devices.Devices {
+		for _, problem := range internal.ValidateDevice(item.Device) {
+			fmt.Printf("WARNING: device %q: %s\n", item.Device.Name, problem)
+		}
+	}
 	for _, issue := range registerIssues {
 		fmt.Printf("WARNING: skipping invalid register %s\n", issue)
 	}
@@ -554,11 +561,20 @@ func main() {
 	fmt.Printf("Processing %d devices concurrently...\n", len(devices.Devices))
 	results := make(chan devicePollResult, len(devices.Devices))
 	var wg sync.WaitGroup
+	// Devices behind the same address take turns: some servers stop answering
+	// when a client opens several connections.
+	turns := make(map[string]*sync.Mutex, len(devices.Devices))
+	for _, item := range devices.Devices {
+		turns[item.Device.Address()] = &sync.Mutex{}
+	}
 	for idx, devItem := range devices.Devices {
 		dev := devItem.Device
 		wg.Add(1)
 		go func(idx int, plant string, dev internal.Device) {
 			defer wg.Done()
+			turn := turns[dev.Address()]
+			turn.Lock()
+			defer turn.Unlock()
 
 			deviceSamples, output, requestCount, failedRequests, err := pollDevice(plant, dev, ts)
 			results <- devicePollResult{

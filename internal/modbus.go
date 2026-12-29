@@ -2,8 +2,10 @@ package internal
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -57,7 +59,7 @@ type Device struct {
 	Mode                 string                  `yaml:"mode,omitempty"`
 	TimeoutMs            int                     `yaml:"timeout_ms,omitempty"`
 	TransactionIDRetries *int                    `yaml:"transaction_id_retries,omitempty"`
-	TimeoutRetries       int                     `yaml:"timeout_retries,omitempty"`
+	TimeoutRetries       *int                    `yaml:"timeout_retries,omitempty"`
 	Flags                []string                `yaml:"flags,omitempty"`
 	Tags                 map[string]string       `yaml:"tags,omitempty"`
 	Healthcheck          *HealthcheckConfig      `yaml:"healthcheck,omitempty"`
@@ -72,13 +74,19 @@ type ReadOptimizationConfig struct {
 }
 
 func (d Device) TransportMode() string {
+	mode, _ := d.transportMode()
+	return mode
+}
+
+// transportMode also tells whether the configured mode is a known one.
+func (d Device) transportMode() (mode string, known bool) {
 	switch strings.ToLower(strings.TrimSpace(d.Mode)) {
 	case "", "tcp", "modbus_tcp", "modbus-tcp":
-		return "tcp"
+		return "tcp", true
 	case "rtu_over_tcp", "rtu-over-tcp", "tcp_rtu", "tcp-rtu":
-		return "rtu_over_tcp"
+		return "rtu_over_tcp", true
 	default:
-		return "tcp"
+		return "tcp", false
 	}
 }
 
@@ -99,30 +107,54 @@ func (d Device) TransactionIDRetryCount() int {
 	return *d.TransactionIDRetries
 }
 
+// DefaultTimeoutRetries is how many times a read without reply is sent again
+// when timeout_retries is not set.
+const DefaultTimeoutRetries = 1
+
 // ReadRetryCount returns how many times a read that failed with err may be sent
-// again. Modbus RTU frames carry no transaction id, so a late reply could be
-// taken for the one of the next request: there, timeouts are never retried.
+// again. Only errors that another try can solve are retried.
 func (d Device) ReadRetryCount(err error) int {
-	afterTimeout := 0
-	if d.TransportMode() == "tcp" {
-		afterTimeout = max(d.TimeoutRetries, 0)
+	retries := DefaultTimeoutRetries
+	if d.TimeoutRetries != nil {
+		retries = max(*d.TimeoutRetries, 0)
 	}
+	var foreign *foreignReplyError
+	var damaged *frameError
+	var exception *ExceptionError
 	switch {
-	case IsTransactionIDMismatch(err):
-		return max(d.TransactionIDRetryCount(), afterTimeout)
-	case IsTimeout(err):
-		return afterTimeout
+	case errors.As(err, &foreign):
+		if d.TimeoutRetries == nil && d.TransactionIDRetries != nil {
+			return d.TransactionIDRetryCount()
+		}
+		return max(d.TransactionIDRetryCount(), retries)
+	case IsTimeout(err), errors.As(err, &damaged):
+		return retries
+	case errors.As(err, &exception) && (exception.Code == exceptionBusy || exception.Code == exceptionGatewayTarget):
+		return retries
 	default:
 		return 0
 	}
 }
 
-func IsTransactionIDMismatch(err error) bool {
-	if err == nil {
-		return false
+// DefaultPort is the port registered for Modbus TCP.
+const DefaultPort = 502
+
+// Address returns the host and port to connect to.
+func (d Device) Address() string {
+	port := d.Port
+	if port == 0 {
+		port = DefaultPort
 	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "transaction id") && strings.Contains(msg, "does not match request")
+	return net.JoinHostPort(d.IP, strconv.Itoa(port))
+}
+
+// maxQuantity is how many registers, or coils, one request may read (Modbus
+// Application Protocol V1.1b3, 6.1 to 6.4).
+func maxQuantity(functionCode int) int {
+	if functionCode == fnReadCoils || functionCode == fnReadDiscreteInputs {
+		return 2000
+	}
+	return maxModbusRegisterBlockWords
 }
 
 type HealthcheckConfig struct {

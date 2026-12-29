@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/goburrow/modbus"
+	"github.com/atrabilis/modbus-agent/internal"
 	"gopkg.in/yaml.v3"
 )
 
@@ -71,7 +71,7 @@ func loadDesiredState(path string) (*DesiredStateFile, error) {
 	return &cfg, nil
 }
 
-func readSingleCoil(client modbus.Client, address uint16) (bool, []byte, error) {
+func readSingleCoil(client *internal.Client, address uint16) (bool, []byte, error) {
 	resp, err := client.ReadCoils(address, 1)
 	if err != nil {
 		return false, nil, err
@@ -81,16 +81,6 @@ func readSingleCoil(client modbus.Client, address uint16) (bool, []byte, error) 
 	}
 	value := (resp[0] & 0x01) != 0
 	return value, resp, nil
-}
-
-func writeSingleCoil(client modbus.Client, address uint16, value bool) ([]byte, error) {
-	var rawValue uint16
-	if value {
-		rawValue = 0xFF00
-	} else {
-		rawValue = 0x0000
-	}
-	return client.WriteSingleCoil(address, rawValue)
 }
 
 func coilLabel(register int) string {
@@ -121,20 +111,18 @@ func main() {
 	begin := time.Now()
 
 	addr := fmt.Sprintf("%s:%d", cfg.Device.IP, cfg.Device.Port)
-	handler := modbus.NewTCPClientHandler(addr)
-	handler.Timeout = *timeout
-	handler.SlaveId = byte(cfg.Device.SlaveID)
-
-	if err := handler.Connect(); err != nil {
+	client, err := internal.NewClient(internal.Device{
+		IP: cfg.Device.IP, Port: cfg.Device.Port, TimeoutMs: int(timeout.Milliseconds()),
+	})
+	if err != nil {
 		log.Fatalf("error connecting to Modbus (%s): %v", addr, err)
 	}
+	client.SetSlaveID(byte(cfg.Device.SlaveID))
 	defer func() {
-		if err := handler.Close(); err != nil {
+		if err := client.Close(); err != nil {
 			log.Printf("close error: %v", err)
 		}
 	}()
-
-	client := modbus.NewClient(handler)
 
 	fmt.Printf("Time of execution: %s\n", ts)
 	fmt.Printf("Device: %s\n", cfg.Device.Name)
@@ -191,15 +179,14 @@ func main() {
 			continue
 		}
 
-		writeResp, err := writeSingleCoil(client, effectiveAddr, w.Value)
-		if err != nil {
+		if err := client.WriteSingleCoil(effectiveAddr, w.Value); err != nil {
 			log.Printf("    [%s] %s write error: %v", ts, targetText, err)
 			continue
 		}
 
 		fmt.Printf(
-			"    [%s] %s write   -> %.6f (doc=%d wire=%d raw=% X)\n",
-			ts, targetText, desiredFloat, w.Register, effectiveAddr, writeResp,
+			"    [%s] %s write   -> %.6f (doc=%d wire=%d)\n",
+			ts, targetText, desiredFloat, w.Register, effectiveAddr,
 		)
 
 		if *verify {
