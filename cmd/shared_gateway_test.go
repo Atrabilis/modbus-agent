@@ -15,9 +15,10 @@ import (
 // sharedGateway behaves like a controller polled by several clients: it leaves
 // requests without reply and delivers replies of other clients.
 type sharedGateway struct {
-	answer  func(n int) bool // whether request n, from 0, gets its reply
-	foreign int              // replies of another client sent before each own one, or instead of it
-	cutAt   int              // request answered with half a frame; -1 for none
+	answer  func(n int) bool    // whether request n, from 0, gets its reply
+	foreign int                 // replies of another client sent before each own one, or instead of it
+	cutAt   int                 // request answered with half a frame; -1 for none
+	drop    func(conn int) bool // whether connection conn, from 1, is closed at its first request
 	conns   atomic.Int32
 	// delayFirst is how late the first reply is.
 	delayFirst time.Duration
@@ -37,14 +38,13 @@ func (g *sharedGateway) start(t *testing.T) int {
 			if err != nil {
 				return
 			}
-			g.conns.Add(1)
-			go g.serve(conn)
+			go g.serve(conn, g.conns.Add(1))
 		}
 	}()
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-func (g *sharedGateway) serve(conn net.Conn) {
+func (g *sharedGateway) serve(conn net.Conn, number int32) {
 	defer func() { _ = conn.Close() }()
 	reply := func(id uint16, req []byte, value uint16) []byte {
 		quantity := binary.BigEndian.Uint16(req[10:12])
@@ -60,6 +60,9 @@ func (g *sharedGateway) serve(conn net.Conn) {
 	for {
 		req := make([]byte, 12)
 		if _, err := io.ReadFull(conn, req); err != nil {
+			return
+		}
+		if g.drop != nil && g.drop(int(number)) {
 			return
 		}
 		n := int(g.seen.Add(1)) - 1
@@ -146,6 +149,31 @@ func TestPollDeviceReconnectsAfterHalfAFrame(t *testing.T) {
 	g := &sharedGateway{cutAt: 1}
 	if _, out := checkShared(t, sharedDevice(g.start(t), 2), 4); g.conns.Load() != 2 {
 		t.Fatalf("%d connections, want 2\n%s", g.conns.Load(), out)
+	}
+}
+
+// Some gateways close most connections at the first request and serve the rest
+// normally. The healthcheck must not take that for a slave that is off.
+func TestPollDeviceInsistsWhenConnectionsAreClosed(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		retries, good, samples int
+		check                  bool
+	}{
+		"reads":                {5, 9, 4, false},
+		"healthcheck":          {5, 9, 4, true},
+		"too few retries":      {1, 9, 2, false}, // the first two blocks are lost
+		"healthcheck gives up": {1, 9, 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := &sharedGateway{cutAt: -1, drop: func(conn int) bool { return conn < tc.good }}
+			dev := sharedDevice(g.start(t), tc.retries)
+			if tc.check {
+				dev.Healthcheck = &internal.HealthcheckConfig{Probes: []internal.HealthcheckProbe{{FunctionCode: 3, Register: 10, Words: 1}}}
+			}
+			checkShared(t, dev, tc.samples)
+		})
 	}
 }
 
