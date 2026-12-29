@@ -4,6 +4,25 @@ Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR
 break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
 Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
 
+## v1.3.0 (2026-12-29)
+
+Review of the agent against the Modbus specifications. Existing configuration files keep working.
+
+### Added
+
+- A connection closed by the device is opened again and the read is repeated once, in both modes. Before, `rtu_over_tcp` lost every later read of the run.
+- `rtu_over_tcp`: replies of another unit, function or size are discarded instead of ending the read, and what is left from an earlier request is dropped before the next one, so a late reply cannot be stored as the value of other registers.
+- `timeout_retries` also works in `rtu_over_tcp`, and covers damaged frames and the exceptions 6 and 11.
+- `-checkConfig` rejects addresses outside 0 to 65535, a `slave_id` above 255, more than 125 registers or 2000 coils in one read, an unknown `mode`, and a missing `ip`. A run skips the registers it cannot ask for; before, the numbers were cut and another register was read.
+- `port` is optional and defaults to 502.
+
+### Changed
+
+- `timeout_retries` defaults to `1` instead of `0`. Retries stop after three blocks in a row without reply, so a device that is off adds little time to the run.
+- Devices of one config with the same address are polled one after the other instead of over simultaneous connections.
+- `apply-coil-state` checks that the reply repeats the request, and never sends a write twice.
+- Modbus TCP and RTU share one client, and `github.com/goburrow/modbus` is no longer a dependency. The text of some errors changed.
+
 ## v1.2.0 (2026-12-29)
 
 ### Added

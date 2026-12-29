@@ -415,8 +415,8 @@ func TestPollDeviceTimeoutProducesNoSamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a read timeout is not a connection error: %v", err)
 	}
-	if len(samples) != 0 || requests != 1 || failed != 1 {
-		t.Fatalf("expected 0 samples, 1 request, 1 failed; got %d, %d, %d\n%s", len(samples), requests, failed, out)
+	if len(samples) != 0 || requests != 2 || failed != 2 {
+		t.Fatalf("expected 0 samples, 2 requests, 2 failed; got %d, %d, %d\n%s", len(samples), requests, failed, out)
 	}
 }
 
