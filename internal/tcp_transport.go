@@ -1,11 +1,11 @@
 package internal
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"net"
 	"time"
 )
@@ -29,7 +29,9 @@ type matchingTransport struct {
 }
 
 func newMatchingTransport(address string, timeout time.Duration) *matchingTransport {
-	return &matchingTransport{address: address, timeout: timeout, transactionID: uint16(rand.Uint32())}
+	var id [2]byte
+	_, _ = rand.Read(id[:]) // never fails since Go 1.24
+	return &matchingTransport{address: address, timeout: timeout, transactionID: binary.BigEndian.Uint16(id[:])}
 }
 
 func (t *matchingTransport) connect() error {
