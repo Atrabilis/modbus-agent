@@ -222,3 +222,24 @@ func TestCheckConfigStorageAndResolution(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckConfigTimeoutRetries(t *testing.T) {
+	const port = "      port: 502\n"
+	for name, tc := range map[string]struct {
+		extra string
+		want  int
+	}{
+		"tcp":          {"      timeout_retries: 9\n", 0},
+		"negative":     {"      timeout_retries: -1\n", 1},
+		"rtu over tcp": {"      mode: rtu_over_tcp\n      timeout_retries: 2\n", 1},
+	} {
+		path := filepath.Join(t.TempDir(), "config.yml")
+		if err := os.WriteFile(path, []byte(strings.Replace(validConfig, port, port+tc.extra, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		if got := validateConfigFile(path, &out); got != tc.want {
+			t.Errorf("%s: exit %d, want %d\n%s", name, got, tc.want, out.String())
+		}
+	}
+}

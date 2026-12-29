@@ -4,6 +4,19 @@ Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR
 break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
 Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
 
+## v1.2.0 (2026-12-29)
+
+### Added
+
+- `timeout_retries` per device: reads without reply are sent again. The default, `0`, keeps the previous behavior. Only for `mode: tcp`; `-check-config` rejects it with `rtu_over_tcp`.
+
+### Changed
+
+- Modbus TCP: a reply with another transaction id is discarded and the agent keeps waiting for its own until the timeout, as the Modbus Messaging on TCP/IP guide asks. Before, the first reply ended the read, and one of another client used up a retry. `transaction_id_retries` still applies when only foreign replies arrived.
+- Transaction ids start at a random number in every run instead of 1, so that a reply of another client that also counts from 1 is not taken for an own one.
+- The connection is opened again after an error that closes it or cuts a frame; before, every later read of the run failed.
+- One log line per read that needed retries, instead of one per retry.
+
 ## v1.1.0 (2026-12-22)
 
 ### Added

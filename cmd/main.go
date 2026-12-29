@@ -330,19 +330,15 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 		}
 
 		rawBlock, err := internal.ReadRegisters(session, blockReg, 0)
-		for attempt := 1; err != nil && attempt <= dev.TransactionIDRetryCount() && internal.IsTransactionIDMismatch(err); attempt++ {
-			fmt.Fprintf(
-				&out,
-				"    retrying read after transaction id mismatch attempt=%d/%d fc=%d addr=%d words=%d: %v\n",
-				attempt,
-				dev.TransactionIDRetryCount(),
-				blockReg.FunctionCode,
-				blockReg.Register,
-				blockReg.Words,
-				err,
-			)
+		retries := 0
+		for err != nil && retries < dev.ReadRetryCount(err) {
+			retries++
 			session.SetSlaveID(byte(block.SlaveID))
 			rawBlock, err = internal.ReadRegisters(session, blockReg, 0)
+		}
+		if retries > 0 && err == nil {
+			fmt.Fprintf(&out, "    read answered after %d retries fc=%d addr=%d words=%d\n",
+				retries, blockReg.FunctionCode, blockReg.Register, blockReg.Words)
 		}
 		if err != nil {
 			for _, item := range block.PlannedReads {

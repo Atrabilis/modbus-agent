@@ -40,6 +40,13 @@ func validateConfigFile(path string, out io.Writer) int {
 	}
 	problems += validateStorage(path, devices.Source, out)
 
+	for _, item := range devices.Devices {
+		if n := item.Device.TimeoutRetries; n < 0 || n > 0 && item.Device.TransportMode() != "tcp" {
+			_, _ = fmt.Fprintf(out, "INVALID device=%q timeout_retries=%d: must be 0 or more, and is only for mode tcp\n", item.Device.Name, n)
+			problems++
+		}
+	}
+
 	_, issues := internal.ValidateDevices(devices)
 	for _, issue := range issues {
 		_, _ = fmt.Fprintf(out, "INVALID %s\n", issue)

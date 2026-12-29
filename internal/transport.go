@@ -38,21 +38,24 @@ func NewPollSession(dev Device) (PollSession, error) {
 			timeout: timeout,
 		}, nil
 	default:
-		handler := modbus.NewTCPClientHandler(addr)
-		handler.Timeout = timeout
-		if err := handler.Connect(); err != nil {
+		transport := newMatchingTransport(addr, timeout)
+		if err := transport.connect(); err != nil {
 			return nil, fmt.Errorf("unable to connect to Modbus TCP endpoint %s: %w", addr, err)
 		}
+		// The handler only encodes and decodes the frames.
+		handler := modbus.NewTCPClientHandler(addr)
 		return &tcpPollSession{
-			handler: handler,
-			client:  modbus.NewClient(handler),
+			handler:   handler,
+			transport: transport,
+			client:    modbus.NewClient2(handler, transport),
 		}, nil
 	}
 }
 
 type tcpPollSession struct {
-	handler *modbus.TCPClientHandler
-	client  modbus.Client
+	handler   *modbus.TCPClientHandler
+	transport *matchingTransport
+	client    modbus.Client
 }
 
 func (s *tcpPollSession) ReadCoils(address, quantity uint16) ([]byte, error) {
@@ -80,15 +83,15 @@ func (s *tcpPollSession) SlaveID() byte {
 }
 
 func (s *tcpPollSession) SetTimeout(timeout time.Duration) {
-	s.handler.Timeout = timeout
+	s.transport.timeout = timeout
 }
 
 func (s *tcpPollSession) Timeout() time.Duration {
-	return s.handler.Timeout
+	return s.transport.timeout
 }
 
 func (s *tcpPollSession) Close() error {
-	return s.handler.Close()
+	return s.transport.Close()
 }
 
 type rtuOverTCPSession struct {
