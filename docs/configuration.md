@@ -27,7 +27,7 @@ WARNING: config.yml line 12: unknown key "succes_policy" in "healthcheck"; it is
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `plant` | text | | Site the data belongs to. It becomes the `plant` tag |
-| `source` | lowercase letters, digits and `_` | | Data stream, usually the equipment model. Required by the `postgres_readings` output, which stores it in every row; use the same value for all the configurations of a model |
+| `source` | lowercase letters, digits and `_` | | Data stream, usually the equipment model, e.g. `logger_3000`. Use the same value for all the configurations of a model. Required by the `postgres_readings` output, which stores it in every row. The limit on the characters is because the names of [partitions](storage.md#postgres_readings) are built from it |
 | `timestamp_resolution` | Go duration of `0s` or more: `10s`, `1m`, `1h` | `1m` | Step the timestamps are rounded down to. See [Timestamps](#timestamps) |
 | `devices` | list | | List of [`device`](#device) items |
 | `storage` | block | | Where the readings go. Not needed with `--read-only`. See [`storage`](#storage) |

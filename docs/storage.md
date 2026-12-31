@@ -54,6 +54,9 @@ One row per subdevice (a Modbus slave), timestamp and series:
 
 The key is `(source, plant, device, subdevice, ts, record_key)`. A second write of the same key replaces the values and refreshes `ingested_at`: the last value wins.
 
+A large table can be partitioned, for example by `source` and year, with names such as `readings__logger_3000__2026`. The
+statements are in [`sql/readings.sql`](../sql/readings.sql).
+
 ### Rounding
 
 Values are rounded to what the register can carry, so `3 * 0.1` is stored as `0.3`, not `0.30000000000000004`:

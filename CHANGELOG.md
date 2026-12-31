@@ -13,6 +13,7 @@ Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are
 
 ### Changed
 
+- Docs: why `source` only accepts lowercase letters, digits and underscores.
 - An unknown value in `on_fail` or `success_policy` of a healthcheck is reported, as `mode` already was, and `--check-config` ends with status 1. Before, the default was used without telling.
 
 ## v1.5.0 (2026-12-31)
