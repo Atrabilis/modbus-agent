@@ -183,30 +183,42 @@ func (h *HealthcheckConfig) IsEnabled() bool {
 }
 
 func (h *HealthcheckConfig) OnFailMode() string {
+	mode, _ := h.onFailMode()
+	return mode
+}
+
+// onFailMode also tells whether the configured value is a known one.
+func (h *HealthcheckConfig) onFailMode() (mode string, known bool) {
 	if h == nil {
-		return "skip_device"
+		return "skip_device", true
 	}
 	switch strings.ToLower(strings.TrimSpace(h.OnFail)) {
 	case "", "skip_device":
-		return "skip_device"
+		return "skip_device", true
 	case "fail_run":
-		return "fail_run"
+		return "fail_run", true
 	default:
-		return "skip_device"
+		return "skip_device", false
 	}
 }
 
 func (h *HealthcheckConfig) SuccessPolicyMode() string {
+	policy, _ := h.successPolicyMode()
+	return policy
+}
+
+// successPolicyMode also tells whether the configured value is a known one.
+func (h *HealthcheckConfig) successPolicyMode() (policy string, known bool) {
 	if h == nil {
-		return "any"
+		return "any", true
 	}
 	switch strings.ToLower(strings.TrimSpace(h.SuccessPolicy)) {
 	case "", "any":
-		return "any"
+		return "any", true
 	case "all":
-		return "all"
+		return "all", true
 	default:
-		return "any"
+		return "any", false
 	}
 }
 

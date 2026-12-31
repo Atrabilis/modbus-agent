@@ -445,6 +445,7 @@ func main() {
 	if err := internal.LoadRegisters(*configPath, &devices); err != nil {
 		log.Fatalf("Error loading registers file: %v", err)
 	}
+	warnUnknownKeys(*configPath, os.Stdout)
 	resolution, err := devices.Resolution()
 	if err != nil {
 		log.Fatalf("Error in config: %v", err)

@@ -130,6 +130,12 @@ func ValidateDevice(dev Device) []string {
 	if dev.TimeoutRetries != nil && *dev.TimeoutRetries < 0 {
 		problems = append(problems, fmt.Sprintf("timeout_retries=%d: must be 0 or more", *dev.TimeoutRetries))
 	}
+	if mode, known := dev.Healthcheck.onFailMode(); !known {
+		problems = append(problems, fmt.Sprintf("healthcheck on_fail=%q is unknown; %s is used", dev.Healthcheck.OnFail, mode))
+	}
+	if policy, known := dev.Healthcheck.successPolicyMode(); !known {
+		problems = append(problems, fmt.Sprintf("healthcheck success_policy=%q is unknown; %s is used", dev.Healthcheck.SuccessPolicy, policy))
+	}
 	return problems
 }
 
