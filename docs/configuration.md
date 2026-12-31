@@ -24,7 +24,7 @@ Keys that the agent does not know are ignored without a warning, so a misspelled
 | `source` | | Data stream, usually the equipment model. Lowercase letters, digits and `_`. Required by the `postgres_readings` output, which stores it in every row; use the same value for all the configurations of a model |
 | `timestamp_resolution` | `1m` | Step the timestamps are rounded down to. See [Timestamps](#timestamps) |
 | `devices` | | List of [`device`](#device) items |
-| `storage` | | Where the readings go. See [`storage`](#storage) |
+| `storage` | | Where the readings go. Not needed with `-interrogateOnly`. See [`storage`](#storage) |
 
 ## `device`
 

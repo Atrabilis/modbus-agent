@@ -3,7 +3,8 @@
 Polls Modbus TCP and RTU-over-TCP devices described in YAML and stores the readings in PostgreSQL.
 
 The agent runs once and exits: it reads every device of a configuration file, decodes the registers and writes the
-values to one or more PostgreSQL tables. A timer decides how often it runs. It only reads: it never writes to a device.
+values to one or more PostgreSQL tables, or only prints them. A timer decides how often it runs. It never writes to a
+device.
 
 - **Devices are described in YAML**, so a new model needs a register map, not new code.
 - **Few requests:** neighbouring registers are read together, and devices behind the same address take turns.
@@ -37,17 +38,13 @@ To build it from source, see [CONTRIBUTING.md](CONTRIBUTING.md#building).
 
 ### Dependencies
 
-A PostgreSQL server to write to. TimescaleDB is not required.
+None to read devices and print their values. To store them, a PostgreSQL server; TimescaleDB is not required.
 
 ## Usage
 
-**1. Create the tables.** The agent does not create them. From a clone of this repository:
+### Read a device
 
-```bash
-psql -h 127.0.0.1 -U postgres -d postgres -f sql/readings.sql
-```
-
-**2. Describe the device** in `config.yml`. Registers, offsets and scales come from the manual of the device:
+No database is needed. Describe the device in `config.yml`; registers, offsets and scales come from its manual:
 
 ```yaml
 plant: example_plant
@@ -70,7 +67,33 @@ devices:
               datatype: U16
               unit: Hz
               gain: 0.1         # always set it: without gain, numbers are stored as 0
+```
 
+Then read it with `-interrogateOnly`, which prints the values and stores nothing:
+
+```bash
+modbus-agent -configPath config.yml -envPath /dev/null -interrogateOnly
+```
+
+```text
+Device: inverter_room
+  Slave: inverter_1
+    [2026-12-31 20:18:00 +0000 UTC] grid_frequency               -> 50.100000 Hz
+```
+
+`-envPath` must name a file that exists, although this mode does not use its content; `/dev/null` is enough.
+
+### Store the readings
+
+**1. Create the tables** in PostgreSQL. The agent does not create them. From a clone of this repository:
+
+```bash
+psql -h 127.0.0.1 -U postgres -d postgres -f sql/readings.sql
+```
+
+**2. Add the output** to `config.yml`:
+
+```yaml
 storage:
   outputs:
     - name: local
@@ -93,22 +116,20 @@ PG_PASSWORD=change-me
 PG_DB=postgres
 ```
 
-**4. Check, try and run:**
+**4. Check the configuration and run:**
 
 ```bash
-modbus-agent -configPath config.yml -checkConfig                                 # no network
-modbus-agent -configPath config.yml -envPath modbus-agent.env -interrogateOnly   # reads, does not store
-modbus-agent -configPath config.yml -envPath modbus-agent.env                    # reads and stores
+modbus-agent -configPath config.yml -checkConfig
+modbus-agent -configPath config.yml -envPath modbus-agent.env
 ```
 
 ```text
-Device: inverter_room
-  Slave: inverter_1
-    [2026-12-31 20:18:00 +0000 UTC] grid_frequency               -> 50.100000 Hz
 Output local: 1 readings written, 0 failed (3.523349ms)
 ```
 
-**5. Run it on a schedule**, for example every minute with a systemd timer:
+### Run it on a schedule
+
+For example, every minute with a systemd timer:
 
 ```ini
 # /etc/systemd/system/modbus-agent.service
@@ -139,8 +160,8 @@ To run it more often than once a minute, lower [`timestamp_resolution`](docs/con
 |---|---|
 | `-configPath` | Configuration file. Required |
 | `-envPath` | File with the environment variables. Always pass it: the run stops if it does not exist, also with `-interrogateOnly` |
-| `-checkConfig` | Validate the configuration and exit: status 0 if it is valid, 1 otherwise. Uses neither the network nor the environment file |
-| `-interrogateOnly` | Read and print the values without storing them |
+| `-checkConfig` | Validate the configuration, outputs included, and exit: status 0 if it is valid, 1 otherwise. Uses neither the network nor the environment file |
+| `-interrogateOnly` | Read and print the values without storing them. Needs neither a database nor the `storage` section |
 | `-version` | Print the version, the commit and the Go toolchain |
 
 **Exit status:** 1 when the configuration cannot be used, when an output [cannot start](docs/storage.md#when-an-output-fails),
