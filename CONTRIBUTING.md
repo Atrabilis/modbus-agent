@@ -1,8 +1,8 @@
 # Contributing
 
 Questions and bug reports go in the [issues](https://github.com/Atrabilis/modbus-agent/issues). For a bug, include the
-output of `modbus-agent -version`, the configuration without addresses or names that should stay private, and the log of
-a run with `-interrogateOnly`.
+output of `modbus-agent --version`, the configuration without addresses or names that should stay private, and the log of
+a run with `--read-only`.
 
 Pull requests are accepted. Before opening one:
 
@@ -32,7 +32,7 @@ Each run prints `modbus-agent <version>` first, and `postgres_readings` writes t
 - Go stores the commit and whether the tree had uncommitted changes in the binary; a label without the commit gets it appended (`v1.1.0+2367631436ef`), changes add `.dirty` or keep git's `-dirty`;
 - a plain `go build` gives `dev+<commit>`.
 
-`modbus-agent -version` also prints the full commit, its date and the Go version. Deployments should refuse a `dev` or dirty binary.
+`modbus-agent --version` also prints the full commit, its date and the Go version. Deployments should refuse a `dev` or dirty binary.
 
 Releases follow [Semantic Versioning](https://semver.org/): pushing a tag `vX.Y.Z` runs the
 [release workflow](.github/workflows/release.yml), which tests, builds and publishes the binaries.
@@ -41,8 +41,8 @@ Releases follow [Semantic Versioning](https://semver.org/): pushing a tag `vX.Y.
 
 Two small programs in `cmd/` are not part of the releases:
 
-- `go run ./cmd/read-coil-range -ip 192.0.2.10 -start-register 0 -quantity 16` reads and prints coils.
-- `go run ./cmd/apply-coil-state -config desired-state.yml -dry-run` shows the coils it would set. **Without `-dry-run` it
+- `go run ./cmd/read-coil-range --ip 192.0.2.10 --start-register 0 --quantity 16` reads and prints coils.
+- `go run ./cmd/apply-coil-state --config desired-state.yml --dry-run` shows the coils it would set. **Without `--dry-run` it
   writes to the device.**
 
 ## Testing

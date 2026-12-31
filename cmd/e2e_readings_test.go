@@ -48,7 +48,7 @@ func runAgentStatus(t *testing.T, bin, configPath, envPath string) (string, erro
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-configPath", configPath, "-envPath", envPath)
+	cmd := exec.CommandContext(ctx, bin, "--config", configPath, "--env-file", envPath)
 	cmd.Env = os.Environ()
 	if dir := os.Getenv("MODBUS_AGENT_E2E_COVERDIR"); dir != "" {
 		cmd.Env = append(cmd.Env, "GOCOVERDIR="+dir)

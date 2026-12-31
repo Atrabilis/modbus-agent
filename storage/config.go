@@ -129,7 +129,7 @@ func LoadConfig(path string) (*Config, error) {
 		if output.Name == "" {
 			return nil, fmt.Errorf("storage.outputs[%d].name is empty", i)
 		}
-		// Reject an unknown type when loading, so --checkConfig catches it
+		// Reject an unknown type when loading, so --check-config catches it
 		// before deploy instead of the agent failing on every run.
 		if _, _, _, err := output.Resolve(); err != nil {
 			return nil, fmt.Errorf("storage.outputs[%d]: %w", i, err)

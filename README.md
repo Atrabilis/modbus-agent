@@ -31,7 +31,7 @@ base=https://github.com/Atrabilis/modbus-agent/releases/latest/download
 curl -fL --remote-name-all "$base/modbus-agent-linux-$arch" "$base/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
 sudo install -m 0755 "modbus-agent-linux-$arch" /usr/local/bin/modbus-agent
-modbus-agent -version
+modbus-agent --version
 ```
 
 To build it from source, see [CONTRIBUTING.md](CONTRIBUTING.md#building).
@@ -69,10 +69,10 @@ devices:
               gain: 0.1         # factor applied to the number; 1 when omitted
 ```
 
-Then read it with `-interrogateOnly`, which prints the values and stores nothing:
+Then read it with `--read-only`, which prints the values and stores nothing:
 
 ```bash
-modbus-agent -configPath config.yml -interrogateOnly
+modbus-agent --config config.yml --read-only
 ```
 
 ```text
@@ -117,8 +117,8 @@ PG_DB=postgres
 **4. Check the configuration and run:**
 
 ```bash
-modbus-agent -configPath config.yml -checkConfig
-modbus-agent -configPath config.yml -envPath modbus-agent.env
+modbus-agent --config config.yml --check-config
+modbus-agent --config config.yml --env-file modbus-agent.env
 ```
 
 ```text
@@ -136,7 +136,7 @@ Description=Modbus polling run
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/modbus-agent -configPath /etc/modbus-agent/config.yml -envPath /etc/modbus-agent/modbus-agent.env
+ExecStart=/usr/local/bin/modbus-agent --config /etc/modbus-agent/config.yml --env-file /etc/modbus-agent/modbus-agent.env
 
 # /etc/systemd/system/modbus-agent.timer
 [Unit]
@@ -156,11 +156,13 @@ To run it more often than once a minute, lower [`timestamp_resolution`](docs/con
 
 | Option | Meaning |
 |---|---|
-| `-configPath` | Configuration file. Required |
-| `-envPath` | File with the environment variables. Required to store: the run stops if the file does not exist. Not used by `-interrogateOnly` and `-checkConfig` |
-| `-checkConfig` | Validate the configuration, outputs included, and exit: status 0 if it is valid, 1 otherwise. Uses neither the network nor the environment file |
-| `-interrogateOnly` | Read and print the values without storing them. Needs neither a database nor the `storage` section |
-| `-version` | Print the version, the commit and the Go toolchain |
+| `--config` | Configuration file. Required |
+| `--env-file` | File with the environment variables. Required to store: the run stops if the file does not exist. Not used by `--read-only` and `--check-config` |
+| `--check-config` | Validate the configuration, outputs included, and exit: status 0 if it is valid, 1 otherwise. Uses neither the network nor the environment file |
+| `--read-only` | Read and print the values without storing them. Needs neither a database nor the `storage` section |
+| `--version` | Print the version, the commit and the Go toolchain |
+
+The names used until v1.4.0 (`-configPath`, `-envPath`, `-checkConfig` and `-interrogateOnly`) still work and print a notice.
 
 **Exit status:** 1 when the configuration cannot be used, when an output [cannot start](docs/storage.md#when-an-output-fails),
 or when a device with `on_fail: fail_run` fails. A device that does not answer, a database that cannot be reached and rows

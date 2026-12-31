@@ -15,7 +15,7 @@ The agent follows the *MODBUS Application Protocol Specification* V1.1b3, the *M
 - One request at a time per connection (`NumberMaxOfClientTransaction` is 1), with one connection for the whole run. Devices of the same config with the same address take turns instead of opening several connections.
 - A reply is used only if it belongs to the request. Modbus TCP: transaction id, unit, function and size; replies with another transaction id are discarded and the agent keeps waiting until the timeout. RTU: unit, function, size and checksum; what is left from an earlier request is dropped before sending the next one.
 - When the device closes the connection, the agent opens it again and repeats the read once; `timeout_retries` adds more tries.
-- Limits: 125 registers or 2000 coils per read, addresses 0 to 65535, `slave_id` 0 to 255. `-checkConfig` rejects anything else, and a run skips those registers.
+- Limits: 125 registers or 2000 coils per read, addresses 0 to 65535, `slave_id` 0 to 255. `--check-config` rejects anything else, and a run skips those registers.
 - `port` is 502 when omitted.
 
 RTU frames carry no transaction id. A reply that arrives after its timeout can be taken for a later one only if unit, function and size are the same, so in `rtu_over_tcp` prefer a long timeout.
