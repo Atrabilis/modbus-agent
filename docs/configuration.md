@@ -1,9 +1,9 @@
 # Configuration
 
-Reference of the YAML file given with `-configPath`. A complete example is in the [README](../README.md#usage).
+Reference of the YAML file given with `--config`. A complete example is in the [README](../README.md#usage).
 
 Keys that the agent does not know are ignored without a warning, so a misspelled key behaves as if it were missing.
-`-checkConfig` checks the values, not the names of the keys.
+`--check-config` checks the values, not the names of the keys.
 
 - [Top level](#top-level)
 - [`device`](#device)
@@ -24,7 +24,7 @@ Keys that the agent does not know are ignored without a warning, so a misspelled
 | `source` | | Data stream, usually the equipment model. Lowercase letters, digits and `_`. Required by the `postgres_readings` output, which stores it in every row; use the same value for all the configurations of a model |
 | `timestamp_resolution` | `1m` | Step the timestamps are rounded down to. See [Timestamps](#timestamps) |
 | `devices` | | List of [`device`](#device) items |
-| `storage` | | Where the readings go. Not needed with `-interrogateOnly`. See [`storage`](#storage) |
+| `storage` | | Where the readings go. Not needed with `--read-only`. See [`storage`](#storage) |
 
 ## `device`
 
@@ -180,7 +180,7 @@ They still work and log a warning.
 
 ## Validation
 
-`-checkConfig` prints one `INVALID ...` line per problem and exits with status 1 if there is any. Run it before
+`--check-config` prints one `INVALID ...` line per problem and exits with status 1 if there is any. Run it before
 installing a file. It checks:
 
 - each register: known `datatype`, supported `function_code`, enough `words` for the datatype, `decimals` between 0 and

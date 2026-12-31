@@ -20,10 +20,10 @@ import (
 )
 
 var (
-	configPath      = flag.String("configPath", "", "Path to the config file")
-	envPath         = flag.String("envPath", "/etc/atamostec/modbus-agent/modbus-agent.env", "Path to the dotenv file")
-	interrogateOnly = flag.Bool("interrogateOnly", false, "Read and print the values without storing them; needs no storage section and no dotenv file")
-	checkConfig     = flag.Bool("checkConfig", false, "Validate the register configuration and exit (status 1 if a register cannot be decoded)")
+	configPath      = flag.String("config", "", "Path to the config file")
+	envPath         = flag.String("env-file", "/etc/atamostec/modbus-agent/modbus-agent.env", "Path to the dotenv file")
+	interrogateOnly = flag.Bool("read-only", false, "Read and print the values without storing them; needs no storage section and no dotenv file")
+	checkConfig     = flag.Bool("check-config", false, "Validate the register configuration and exit (status 1 if a register cannot be decoded)")
 	showVersion     = flag.Bool("version", false, "Print the version and exit")
 )
 
@@ -412,7 +412,7 @@ func pollDevice(plant string, dev internal.Device, ts time.Time) ([]sample, stri
 
 func main() {
 	// Stage 0: bootstrap (flags, environment, and execution timing).
-	flag.Parse()
+	_ = parseOptions(flag.CommandLine, os.Args[1:], os.Stderr) // exits by itself on error
 	if *showVersion {
 		printVersion()
 		return
@@ -421,7 +421,7 @@ func main() {
 	fmt.Println("modbus-agent", collectorVersion)
 	fmt.Println("Time of execution:", time.Now().UTC().Format("2006-01-02 15:04:05"))
 	if *configPath == "" {
-		log.Fatalf("Registers file path is required")
+		log.Fatal("--config is required")
 	}
 
 	// Validation needs neither the dotenv file nor network access, so it can

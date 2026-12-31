@@ -4,12 +4,13 @@ Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR
 break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
 Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
 
-## Unreleased
+## v1.5.0 (2026-12-31)
 
 ### Changed
 
+- Options are written in lowercase with dashes, as GNU programs do: `--config` (was `configPath`), `--env-file` (`envPath`), `--check-config` (`checkConfig`) and `--read-only` (`interrogateOnly`). The old names still work and print a notice.
 - A register without `gain` now keeps the number the device sends (`gain: 1`). Before, it was multiplied by 0 and stored as 0 without any warning. Files that set `gain` are not affected; in the others, `map_hash` changes along with the values.
-- `-interrogateOnly` no longer needs the dotenv file.
+- `--read-only` no longer needs the dotenv file.
 - README rewritten after the [Standard Readme](https://github.com/RichardLitt/standard-readme) specification. The reference moved to `docs/configuration.md`, `docs/storage.md` and `docs/modbus.md`, and building and testing to `CONTRIBUTING.md`.
 
 ### Fixed
