@@ -235,6 +235,18 @@ type Register struct {
 	Tags     map[string]string `yaml:"tags,omitempty"`
 }
 
+// UnmarshalYAML makes a register without gain keep the number the device sends,
+// instead of multiplying it by Go's zero value. An explicit "gain: 0" stays 0.
+func (r *Register) UnmarshalYAML(node *yaml.Node) error {
+	type plain Register
+	p := plain{Gain: 1}
+	if err := node.Decode(&p); err != nil {
+		return err
+	}
+	*r = Register(p)
+	return nil
+}
+
 // RegisterFlag supports heterogeneous keys used in YAML:
 //   - module_number: 16
 //   - module_label: "amp/freq/unbal"

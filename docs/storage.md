@@ -81,7 +81,7 @@ All integers big-endian. Byte 0 is the format (`0x01`), then one entry per block
 
 ### Register maps
 
-`map_hash` is `m1:` + the first 16 bytes of sha256, in hex, over a canonical JSON of the slave's `offset` and, per register, address, function code, words, datatype, gain, `decimals`, module flags and name. Connection settings, slave name and id, descriptions and `storage` do not count: two slaves with the same map share the hash. The first time a hash is seen, the output stores the map in the maps table (`maps_table`, default `maps`, same schema) as JSONB.
+`map_hash` is `m1:` + the first 16 bytes of sha256, in hex, over a canonical JSON of the slave's `offset` and, per register, address, function code, words, datatype, unit, gain, `decimals`, module flags, tags and name. Connection settings, slave name and id, descriptions and `storage` do not count: two slaves with the same map share the hash. The first time a hash is seen, the output stores the map in the maps table (`maps_table`, default `maps`, same schema) as JSONB.
 
 ### Table check
 
