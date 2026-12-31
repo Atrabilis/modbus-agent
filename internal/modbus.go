@@ -23,7 +23,7 @@ type Devices struct {
 	Source string `yaml:"source,omitempty"`
 	// TimestampResolution is the step every sample timestamp is rounded down
 	// to, as a Go duration ("1m", "10s"). "0s" keeps the exact read time.
-	// Rows are keyed by timestamp, so it must not be shorter than the polling
+	// Rows are keyed by timestamp, so it must not be longer than the polling
 	// interval or a later run in the same step overwrites the earlier one.
 	TimestampResolution string       `yaml:"timestamp_resolution,omitempty"`
 	Devices             []DeviceItem `yaml:"devices"`
