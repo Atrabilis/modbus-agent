@@ -118,7 +118,7 @@ Two slaves may have the same `slave_id`, for example to give each tracker or met
 | `words` | | Registers to read, or coils with functions 1 and 2. Required |
 | `datatype` | | One of the table below, in capitals. Required |
 | `unit` | | Shown in the log; not stored |
-| `gain` | `0` | Factor applied to numbers. **Always set it, `1` when there is no scale:** without it every number is stored as 0. Text and `HEX` ignore it |
+| `gain` | `1` | Factor applied to numbers. Text and `HEX` ignore it |
 | `decimals` | from `gain` and `datatype` | Decimals kept by `postgres_readings`, 0 to 15. See [Rounding](storage.md#rounding) |
 | `flags` | | `module_number` (integer) and `module_label` (text): shortcuts for the tags of the same name |
 | `tags` | | See [Tags](#tags) |
@@ -188,7 +188,7 @@ installing a file. It checks:
 - each device: `ip` present, valid `port`, known `mode`, `timeout_retries` of 0 or more;
 - `timestamp_resolution`, and the outputs: known type, required keys and, for `postgres_readings`, a valid `source`.
 
-It does not notice a missing `gain`, a missing `name` or a misspelled key.
+It does not notice a missing `name` or a misspelled key.
 
 In a normal run, an invalid register is skipped with a warning and the others are read. A problem in the outputs or in
 `timestamp_resolution` stops the run.

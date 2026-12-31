@@ -22,7 +22,7 @@ import (
 var (
 	configPath      = flag.String("configPath", "", "Path to the config file")
 	envPath         = flag.String("envPath", "/etc/atamostec/modbus-agent/modbus-agent.env", "Path to the dotenv file")
-	interrogateOnly = flag.Bool("interrogateOnly", false, "Read devices without writing to configured storage outputs")
+	interrogateOnly = flag.Bool("interrogateOnly", false, "Read and print the values without storing them; needs no storage section and no dotenv file")
 	checkConfig     = flag.Bool("checkConfig", false, "Validate the register configuration and exit (status 1 if a register cannot be decoded)")
 	showVersion     = flag.Bool("version", false, "Print the version and exit")
 )
@@ -430,8 +430,11 @@ func main() {
 		os.Exit(runCheckConfig(*configPath))
 	}
 
-	if err := dotenv.Load(*envPath); err != nil {
-		log.Fatalf("Error loading .env file: %v", err)
+	// The environment only holds the connection values of the outputs.
+	if !*interrogateOnly {
+		if err := dotenv.Load(*envPath); err != nil {
+			log.Fatalf("Error loading .env file: %v", err)
+		}
 	}
 
 	runStart := time.Now()

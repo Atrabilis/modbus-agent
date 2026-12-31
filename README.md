@@ -66,13 +66,13 @@ devices:
               words: 1
               datatype: U16
               unit: Hz
-              gain: 0.1         # always set it: without gain, numbers are stored as 0
+              gain: 0.1         # factor applied to the number; 1 when omitted
 ```
 
 Then read it with `-interrogateOnly`, which prints the values and stores nothing:
 
 ```bash
-modbus-agent -configPath config.yml -envPath /dev/null -interrogateOnly
+modbus-agent -configPath config.yml -interrogateOnly
 ```
 
 ```text
@@ -80,8 +80,6 @@ Device: inverter_room
   Slave: inverter_1
     [2026-12-31 20:18:00 +0000 UTC] grid_frequency               -> 50.100000 Hz
 ```
-
-`-envPath` must name a file that exists, although this mode does not use its content; `/dev/null` is enough.
 
 ### Store the readings
 
@@ -159,7 +157,7 @@ To run it more often than once a minute, lower [`timestamp_resolution`](docs/con
 | Option | Meaning |
 |---|---|
 | `-configPath` | Configuration file. Required |
-| `-envPath` | File with the environment variables. Always pass it: the run stops if it does not exist, also with `-interrogateOnly` |
+| `-envPath` | File with the environment variables. Required to store: the run stops if the file does not exist. Not used by `-interrogateOnly` and `-checkConfig` |
 | `-checkConfig` | Validate the configuration, outputs included, and exit: status 0 if it is valid, 1 otherwise. Uses neither the network nor the environment file |
 | `-interrogateOnly` | Read and print the values without storing them. Needs neither a database nor the `storage` section |
 | `-version` | Print the version, the commit and the Go toolchain |

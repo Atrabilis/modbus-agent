@@ -8,11 +8,13 @@ Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are
 
 ### Changed
 
+- A register without `gain` now keeps the number the device sends (`gain: 1`). Before, it was multiplied by 0 and stored as 0 without any warning. Files that set `gain` are not affected; in the others, `map_hash` changes along with the values.
+- `-interrogateOnly` no longer needs the dotenv file.
 - README rewritten after the [Standard Readme](https://github.com/RichardLitt/standard-readme) specification. The reference moved to `docs/configuration.md`, `docs/storage.md` and `docs/modbus.md`, and building and testing to `CONTRIBUTING.md`.
 
 ### Fixed
 
-- Docs: the README said that a run ends with status 1 when an output cannot start, without telling that a database that cannot be reached only logs a warning and ends with 0; that `timestamp_resolution` must not be *shorter* than the polling interval (it must not be longer); and that the counters include every request (function 2 is not counted). It did not say that a register without `gain` is stored as 0, nor that unknown keys are ignored.
+- Docs: the README said that a run ends with status 1 when an output cannot start, without telling that a database that cannot be reached only logs a warning and ends with 0; that `timestamp_resolution` must not be *shorter* than the polling interval (it must not be longer); and that the counters include every request (function 2 is not counted). It did not say that unknown keys are ignored.
 
 ## v1.4.0 (2026-12-29)
 
