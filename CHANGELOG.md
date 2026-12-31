@@ -4,6 +4,16 @@ Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR
 break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
 Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
 
+## Unreleased
+
+### Changed
+
+- README rewritten after the [Standard Readme](https://github.com/RichardLitt/standard-readme) specification. The reference moved to `docs/configuration.md`, `docs/storage.md` and `docs/modbus.md`, and building and testing to `CONTRIBUTING.md`.
+
+### Fixed
+
+- Docs: the README said that a run ends with status 1 when an output cannot start, without telling that a database that cannot be reached only logs a warning and ends with 0; that `timestamp_resolution` must not be *shorter* than the polling interval (it must not be longer); and that the counters include every request (function 2 is not counted). It did not say that a register without `gain` is stored as 0, nor that unknown keys are ignored.
+
 ## v1.4.0 (2026-12-29)
 
 ### Changed
