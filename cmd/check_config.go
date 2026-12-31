@@ -26,6 +26,8 @@ func validateConfigFile(path string, out io.Writer) int {
 		return 1
 	}
 
+	warnUnknownKeys(path, out)
+
 	total := 0
 	for _, item := range devices.Devices {
 		for _, slave := range item.Device.Slaves {
@@ -115,4 +117,17 @@ func validateStorage(path, source string, out io.Writer) int {
 		problems++
 	}
 	return problems
+}
+
+// warnUnknownKeys warns about the keys of the file at path that the agent does
+// not know. They do not change the exit status: the agent runs without them.
+func warnUnknownKeys(path string, out io.Writer) {
+	unknown, err := internal.UnknownKeys(path, internal.Devices{}, storage.FileConfig{})
+	if err != nil {
+		_, _ = fmt.Fprintf(out, "WARNING: cannot check the names of the keys: %v\n", err)
+		return
+	}
+	for _, message := range unknown {
+		_, _ = fmt.Fprintf(out, "WARNING: %s %s\n", path, message)
+	}
 }

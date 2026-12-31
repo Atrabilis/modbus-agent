@@ -4,6 +4,17 @@ Releases follow [Semantic Versioning](https://semver.org/) since v1.0.1: `vMAJOR
 break the configuration file or the output tables, MINOR adds features, and PATCH fixes bugs, dependencies or the build.
 Older releases used `nightly-YYYYMMDD-<topic>` tags; they stay published but are not part of the SemVer sequence.
 
+## Unreleased
+
+### Added
+
+- Keys that the agent does not know, such as a misspelled `succes_policy`, are reported with their line in the log and in `--check-config`. They are still ignored and do not change the exit status.
+- `docs/configuration.md` lists the values each key accepts. A test fails when a key is not documented.
+
+### Changed
+
+- An unknown value in `on_fail` or `success_policy` of a healthcheck is reported, as `mode` already was, and `--check-config` ends with status 1. Before, the default was used without telling.
+
 ## v1.5.0 (2026-12-31)
 
 ### Changed
